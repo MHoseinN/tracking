@@ -1,7 +1,14 @@
 <template>
-  <section class="user-performance-panel space-y-4">
+  <section class="user-performance-panel space-y-4" :class="{ 'user-performance-panel--profile': profileLayout }">
     <div class="performance-toolbar">
-      <h2 class="shrink-0 text-lg font-black text-slate-900">آمار تحویل و دریافت من</h2>
+      <div class="performance-heading">
+        <span v-if="profileLayout" class="performance-heading__icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-5 w-5">
+            <path d="M5 19v-5m5 5V9m5 10V5m5 14v-8" stroke-linecap="round" />
+          </svg>
+        </span>
+        <h2 class="text-lg font-black text-slate-900">{{ title }}</h2>
+      </div>
 
       <div class="performance-controls">
         <div class="performance-view-toggle inline-flex shrink-0 rounded-lg border border-slate-200 bg-slate-50 p-1">
@@ -11,7 +18,7 @@
             @click="viewMode = option.value">{{ option.label }}</button>
         </div>
 
-        <label v-if="viewMode === 'overview'" class="performance-filter-field app-filter-field">
+        <label v-if="viewMode === 'overview'" class="performance-filter-field performance-filter-field--year app-filter-field">
           <span class="app-filter-label">سال آماری</span>
           <CustomSelect v-model="selectedYear" :options="yearOptions" trigger-class="app-filter-control" />
         </label>
@@ -54,10 +61,38 @@
         rangeError }}</p>
 
     <div v-if="!loading" class="grid gap-3 sm:grid-cols-2">
-      <AppStatCard label="مجموع تحویل‌ها" :value="formatNumber(performanceTotals.delivered)"
-        value-class="text-teal-700" meta="در بازه انتخاب‌شده" />
-      <AppStatCard label="مجموع دریافت‌ها" :value="formatNumber(performanceTotals.received)"
-        value-class="text-emerald-700" meta="در بازه انتخاب‌شده" />
+      <template v-if="profileLayout">
+        <article class="performance-summary performance-summary--delivered">
+          <div>
+            <p class="performance-summary__label">مجموع تحویل‌ها</p>
+            <p class="performance-summary__value">{{ formatNumber(performanceTotals.delivered) }}</p>
+            <p class="performance-summary__meta">در بازه انتخاب‌شده</p>
+          </div>
+          <span class="performance-summary__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-6 w-6">
+              <path d="M12 19V5m0 0-5 5m5-5 5 5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </span>
+        </article>
+        <article class="performance-summary performance-summary--received">
+          <div>
+            <p class="performance-summary__label">مجموع دریافت‌ها</p>
+            <p class="performance-summary__value">{{ formatNumber(performanceTotals.received) }}</p>
+            <p class="performance-summary__meta">در بازه انتخاب‌شده</p>
+          </div>
+          <span class="performance-summary__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-6 w-6">
+              <path d="M12 5v14m0 0 5-5m-5 5-5-5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </span>
+        </article>
+      </template>
+      <template v-else>
+        <AppStatCard label="مجموع تحویل‌ها" :value="formatNumber(performanceTotals.delivered)"
+          value-class="text-teal-700" meta="در بازه انتخاب‌شده" />
+        <AppStatCard label="مجموع دریافت‌ها" :value="formatNumber(performanceTotals.received)"
+          value-class="text-emerald-700" meta="در بازه انتخاب‌شده" />
+      </template>
     </div>
 
     <AppDataTable class="performance-table" :column-count="3" :loading="loading" :empty="!tableRows.length"
@@ -90,7 +125,11 @@ import AppDataTable from '../ui/AppDataTable.vue';
 import { formatYear, getCurrentPersianDate, PERSIAN_MONTHS } from '../../utils/dateConverter';
 import { getApiErrorMessage } from '../../utils/apiError';
 
-const props = defineProps({ fetchPerformance: { type: Function, required: true } });
+const props = defineProps({
+  fetchPerformance: { type: Function, required: true },
+  title: { type: String, default: 'آمار تحویل و دریافت من' },
+  profileLayout: { type: Boolean, default: false }
+});
 const toast = useToast();
 const today = getCurrentPersianDate();
 const todayText = `${today.year}/${String(today.month).padStart(2, '0')}/${String(today.day).padStart(2, '0')}`;
@@ -188,8 +227,21 @@ function formatNumber(value) { return Math.round(Number(value) || 0).toLocaleStr
   gap: 1rem;
 }
 
-.performance-toolbar > h2 {
+.performance-heading {
   width: 100%;
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+}
+.performance-heading__icon {
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: 0 0 2.5rem;
+  place-items: center;
+  border-radius: .65rem;
+  background: #e5f6ef;
+  color: #0b876a;
 }
 
 .performance-controls {
@@ -240,6 +292,59 @@ function formatNumber(value) { return Math.round(Number(value) || 0).toLocaleStr
   flex-basis: 14rem;
 }
 
+.user-performance-panel--profile .performance-toolbar {
+  gap: 1.25rem;
+}
+.user-performance-panel--profile .performance-controls {
+  align-items: center;
+  gap: .75rem;
+}
+.user-performance-panel--profile .performance-view-toggle {
+  flex: 0 1 auto;
+  border-color: #dce5df;
+  background: #f4f8f5;
+}
+.user-performance-panel--profile .performance-view-toggle > button {
+  min-height: 2.5rem;
+}
+.user-performance-panel--profile .performance-filter-field--year {
+  margin-inline-start: auto;
+  flex: 0 1 11rem;
+}
+.performance-summary {
+  display: flex;
+  min-width: 0;
+  min-height: 8.5rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  border: 1px solid;
+  border-radius: .75rem;
+  padding: 1.25rem 1.5rem;
+}
+.performance-summary--delivered {
+  border-color: #d2ebdb;
+  background: linear-gradient(110deg, #f3fbf4, #e6f7e9);
+  color: #146b4e;
+}
+.performance-summary--received {
+  border-color: #d5ebe7;
+  background: linear-gradient(110deg, #f5fbf9, #e8f7f3);
+  color: #0f766e;
+}
+.performance-summary__label { font-size: .82rem; font-weight: 800; }
+.performance-summary__value { margin-top: .35rem; font-size: 1.8rem; line-height: 1.2; font-weight: 950; }
+.performance-summary__meta { margin-top: .5rem; font-size: .72rem; color: #58766d; }
+.performance-summary__icon {
+  display: grid;
+  width: 3.25rem;
+  height: 3.25rem;
+  flex: 0 0 3.25rem;
+  place-items: center;
+  border-radius: .75rem;
+  background: rgb(255 255 255 / .65);
+}
+
 @media (max-width: 639px) {
   .performance-toolbar {
     gap: .75rem;
@@ -262,6 +367,15 @@ function formatNumber(value) { return Math.round(Number(value) || 0).toLocaleStr
     min-width: 0;
     padding-inline: .65rem;
   }
+  .user-performance-panel--profile .performance-view-toggle,
+  .user-performance-panel--profile .performance-filter-field--year {
+    width: 100%;
+    flex: 0 0 auto;
+    margin-inline-start: 0;
+  }
+  .performance-summary { min-height: 7rem; padding: 1rem; }
+  .performance-summary__icon { width: 2.5rem; height: 2.5rem; flex-basis: 2.5rem; }
+  .performance-summary__value { font-size: 1.5rem; }
 }
 
 .performance-table :deep(.app-table) {
@@ -276,5 +390,25 @@ function formatNumber(value) { return Math.round(Number(value) || 0).toLocaleStr
 .performance-table :deep(th),
 .performance-table :deep(td) {
   width: 33.333%;
+}
+.user-performance-panel--profile .performance-table :deep(.app-table-wrapper) {
+  border: 1px solid #dfe8e1;
+  border-radius: .75rem;
+}
+.user-performance-panel--profile .performance-table :deep(.app-table) {
+  border: 0;
+}
+.user-performance-panel--profile .performance-table :deep(th) {
+  border: 0;
+  border-bottom: 1px solid #dfe8e1;
+  background: #f0f7f2;
+  color: #355348;
+}
+.user-performance-panel--profile .performance-table :deep(td) {
+  border: 0;
+  border-bottom: 1px solid #edf1ed;
+}
+.user-performance-panel--profile .performance-table :deep(tbody tr:last-child td) {
+  border-bottom: 0;
 }
 </style>
