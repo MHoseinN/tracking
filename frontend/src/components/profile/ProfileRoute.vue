@@ -72,7 +72,7 @@
         </section>
       </div>
 
-      <section class="app-panel p-5 sm:p-6" aria-label="عملکرد من">
+      <section class="app-panel p-4 sm:p-5" aria-label="عملکرد من">
         <UserPerformancePanel title="عملکرد من" profile-layout :fetch-performance="getProfilePerformance" />
       </section>
     </template>

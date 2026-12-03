@@ -1,5 +1,6 @@
 <template>
-  <section class="user-performance-panel space-y-4" :class="{ 'user-performance-panel--profile': profileLayout }">
+  <section class="user-performance-panel space-y-4" :class="{ 'user-performance-panel--profile': profileLayout }"
+    :aria-busy="loading">
     <div class="performance-toolbar">
       <div class="performance-heading">
         <span v-if="profileLayout" class="performance-heading__icon" aria-hidden="true">
@@ -8,6 +9,13 @@
           </svg>
         </span>
         <h2 class="text-lg font-black text-slate-900">{{ title }}</h2>
+        <span v-if="loading && hasCurrentData" class="performance-updating" role="status">
+          <svg class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
+            <path class="opacity-75" d="M4 12a8 8 0 0 1 8-8" stroke="currentColor" stroke-width="4" />
+          </svg>
+          در حال به‌روزرسانی
+        </span>
       </div>
 
       <div class="performance-controls">
@@ -60,13 +68,12 @@
       {{
         rangeError }}</p>
 
-    <div v-if="!loading" class="grid gap-3 sm:grid-cols-2">
+    <div v-if="hasCurrentData" class="grid" :class="profileLayout ? 'grid-cols-2 gap-2' : 'gap-3 sm:grid-cols-2'">
       <template v-if="profileLayout">
         <article class="performance-summary performance-summary--delivered">
           <div>
             <p class="performance-summary__label">مجموع تحویل‌ها</p>
             <p class="performance-summary__value">{{ formatNumber(performanceTotals.delivered) }}</p>
-            <p class="performance-summary__meta">در بازه انتخاب‌شده</p>
           </div>
           <span class="performance-summary__icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-6 w-6">
@@ -78,7 +85,6 @@
           <div>
             <p class="performance-summary__label">مجموع دریافت‌ها</p>
             <p class="performance-summary__value">{{ formatNumber(performanceTotals.received) }}</p>
-            <p class="performance-summary__meta">در بازه انتخاب‌شده</p>
           </div>
           <span class="performance-summary__icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-6 w-6">
@@ -95,7 +101,8 @@
       </template>
     </div>
 
-    <AppDataTable class="performance-table" :column-count="3" :loading="loading" :empty="!tableRows.length"
+    <AppDataTable class="performance-table" :column-count="3" :loading="loading && !hasCurrentData"
+      :empty="!tableRows.length"
       min-width="100%" loading-message="در حال محاسبه عملکرد..." empty-message="آماری برای این بازه وجود ندارد.">
       <template #head>
         <tr>
@@ -104,12 +111,18 @@
           <th>تعداد دریافت</th>
         </tr>
       </template>
-      <tr v-for="row in tableRows" :key="row.key" class="app-table-row">
+      <tr v-for="row in visibleTableRows" :key="row.key" class="app-table-row">
         <td class="font-black text-slate-800">{{ rowLabel(row) }}</td>
         <td class="text-center font-black text-teal-700">{{ formatNumber(row.delivered) }}</td>
         <td class="text-center font-black text-emerald-700">{{ formatNumber(row.received) }}</td>
       </tr>
     </AppDataTable>
+    <button v-if="profileLayout && tableRows.length > 4" type="button" class="performance-more"
+      :aria-expanded="showAllRows" @click="showAllRows = !showAllRows">
+      {{ showAllRows ? 'نمایش کمتر' : `نمایش همه ردیف‌ها (${formatNumber(tableRows.length)})` }}
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-4 w-4" aria-hidden="true"
+        :class="{ 'rotate-180': showAllRows }"><path d="m6 9 6 6 6-6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+    </button>
     <p v-if="viewMode === 'custom'" class="text-xs leading-6 text-slate-500">با تغییر هر فیلتر، آمار بدون نیاز به دکمه
       به‌روزرسانی می‌شود.</p>
   </section>
@@ -134,9 +147,12 @@ const toast = useToast();
 const today = getCurrentPersianDate();
 const todayText = `${today.year}/${String(today.month).padStart(2, '0')}/${String(today.day).padStart(2, '0')}`;
 const viewMode = ref('overview');
+const showAllRows = ref(false);
 const selectedYear = ref(today.year);
 const filters = reactive({ mode: 'day', day: todayText, month: today.month, monthYear: today.year, year: today.year, from: todayText, to: todayText });
 const loading = ref(false);
+const overviewLoaded = ref(false);
+const customLoaded = ref(false);
 const overviewRows = ref([]);
 const customPerformance = ref({ delivered: 0, received: 0 });
 const availableYears = ref([String(today.year)]);
@@ -181,10 +197,18 @@ const customLabel = computed(() => {
 const tableRows = computed(() => viewMode.value === 'overview'
   ? overviewRows.value
   : [{ key: 'custom', label: customLabel.value, ...customPerformance.value }]);
-const performanceTotals = computed(() => tableRows.value.reduce((totals, row) => ({
+const hasCurrentData = computed(() => viewMode.value === 'overview' ? overviewLoaded.value : customLoaded.value);
+const visibleTableRows = computed(() => props.profileLayout && !showAllRows.value ? tableRows.value.slice(0, 4) : tableRows.value);
+const performanceTotals = computed(() => {
+  if (viewMode.value === 'overview') {
+    const yearTotal = tableRows.value.find((row) => row.key === 'year_total');
+    if (yearTotal) return { delivered: Number(yearTotal.delivered) || 0, received: Number(yearTotal.received) || 0 };
+  }
+  return tableRows.value.reduce((totals, row) => ({
   delivered: totals.delivered + (Number(row.delivered) || 0),
   received: totals.received + (Number(row.received) || 0)
-}), { delivered: 0, received: 0 }));
+  }), { delivered: 0, received: 0 });
+});
 
 function rowLabel(row) {
   if (row.label) return row.label;
@@ -195,15 +219,18 @@ function rowLabel(row) {
   if (row.type === 'year') return `جمع سال ${formatYear(row.year)}`;
   return `${row.from} تا ${row.to}`;
 }
-async function loadPerformance() {
+async function loadPerformance(sequence) {
   if (rangeError.value) return;
-  const sequence = ++requestSequence;
-  loading.value = true;
   try {
     const response = await props.fetchPerformance(activeRequest.value);
     if (sequence !== requestSequence) return;
-    if (viewMode.value === 'overview') overviewRows.value = response.data.rows || [];
-    else customPerformance.value = response.data.performance || { delivered: 0, received: 0 };
+    if (viewMode.value === 'overview') {
+      overviewRows.value = response.data.rows || [];
+      overviewLoaded.value = true;
+    } else {
+      customPerformance.value = response.data.performance || { delivered: 0, received: 0 };
+      customLoaded.value = true;
+    }
     if (response.data.available_years?.length) availableYears.value = response.data.available_years;
   } catch (error) {
     if (sequence === requestSequence) toast.error(getApiErrorMessage(error, 'دریافت آمار عملکرد با خطا مواجه شد'));
@@ -212,9 +239,12 @@ async function loadPerformance() {
   }
 }
 watch(activeRequest, () => {
+  showAllRows.value = false;
   clearTimeout(timer);
-  if (rangeError.value) { requestSequence += 1; loading.value = false; return; }
-  timer = setTimeout(loadPerformance, 120);
+  const sequence = ++requestSequence;
+  if (rangeError.value) { loading.value = false; return; }
+  loading.value = true;
+  timer = setTimeout(() => loadPerformance(sequence), 120);
 }, { immediate: true, deep: true });
 function formatNumber(value) { return Math.round(Number(value) || 0).toLocaleString('fa-IR'); }
 </script>
@@ -242,6 +272,15 @@ function formatNumber(value) { return Math.round(Number(value) || 0).toLocaleStr
   border-radius: .65rem;
   background: #e5f6ef;
   color: #0b876a;
+}
+.performance-updating {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  color: #64748b;
+  font-size: .72rem;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .performance-controls {
@@ -293,11 +332,24 @@ function formatNumber(value) { return Math.round(Number(value) || 0).toLocaleStr
 }
 
 .user-performance-panel--profile .performance-toolbar {
-  gap: 1.25rem;
+  gap: .75rem;
+}
+.user-performance-panel--profile > * + * { margin-top: .75rem; }
+.user-performance-panel--profile .performance-heading {
+  width: auto;
+  flex: 0 0 auto;
+}
+.user-performance-panel--profile .performance-heading__icon {
+  width: 2rem;
+  height: 2rem;
+  flex-basis: 2rem;
 }
 .user-performance-panel--profile .performance-controls {
+  width: auto;
+  flex: 1 1 30rem;
   align-items: center;
-  gap: .75rem;
+  justify-content: flex-end;
+  gap: .5rem;
 }
 .user-performance-panel--profile .performance-view-toggle {
   flex: 0 1 auto;
@@ -305,22 +357,25 @@ function formatNumber(value) { return Math.round(Number(value) || 0).toLocaleStr
   background: #f4f8f5;
 }
 .user-performance-panel--profile .performance-view-toggle > button {
-  min-height: 2.5rem;
+  min-height: 2.25rem;
+  padding-block: .35rem;
+  padding-inline: .75rem;
 }
 .user-performance-panel--profile .performance-filter-field--year {
   margin-inline-start: auto;
-  flex: 0 1 11rem;
+  flex: 0 1 10rem;
 }
+.user-performance-panel--profile .performance-filter-field { padding-top: .25rem; }
 .performance-summary {
   display: flex;
   min-width: 0;
-  min-height: 8.5rem;
+  min-height: 5.5rem;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
   border: 1px solid;
   border-radius: .75rem;
-  padding: 1.25rem 1.5rem;
+  padding: .8rem 1rem;
 }
 .performance-summary--delivered {
   border-color: #d2ebdb;
@@ -333,13 +388,12 @@ function formatNumber(value) { return Math.round(Number(value) || 0).toLocaleStr
   color: #0f766e;
 }
 .performance-summary__label { font-size: .82rem; font-weight: 800; }
-.performance-summary__value { margin-top: .35rem; font-size: 1.8rem; line-height: 1.2; font-weight: 950; }
-.performance-summary__meta { margin-top: .5rem; font-size: .72rem; color: #58766d; }
+.performance-summary__value { margin-top: .2rem; font-size: 1.5rem; line-height: 1.2; font-weight: 950; }
 .performance-summary__icon {
   display: grid;
-  width: 3.25rem;
-  height: 3.25rem;
-  flex: 0 0 3.25rem;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: 0 0 2.5rem;
   place-items: center;
   border-radius: .75rem;
   background: rgb(255 255 255 / .65);
@@ -373,9 +427,12 @@ function formatNumber(value) { return Math.round(Number(value) || 0).toLocaleStr
     flex: 0 0 auto;
     margin-inline-start: 0;
   }
-  .performance-summary { min-height: 7rem; padding: 1rem; }
-  .performance-summary__icon { width: 2.5rem; height: 2.5rem; flex-basis: 2.5rem; }
-  .performance-summary__value { font-size: 1.5rem; }
+  .user-performance-panel--profile .performance-heading,
+  .user-performance-panel--profile .performance-controls { width: 100%; }
+  .performance-summary { min-height: 4.5rem; padding: .65rem .75rem; }
+  .performance-summary__icon { display: none; }
+  .performance-summary__label { font-size: .72rem; }
+  .performance-summary__value { font-size: 1.25rem; }
 }
 
 .performance-table :deep(.app-table) {
@@ -403,12 +460,28 @@ function formatNumber(value) { return Math.round(Number(value) || 0).toLocaleStr
   border-bottom: 1px solid #dfe8e1;
   background: #f0f7f2;
   color: #355348;
+  padding-block: .55rem;
 }
 .user-performance-panel--profile .performance-table :deep(td) {
+  height: 40px;
   border: 0;
   border-bottom: 1px solid #edf1ed;
+  padding-block: .5rem;
 }
 .user-performance-panel--profile .performance-table :deep(tbody tr:last-child td) {
   border-bottom: 0;
 }
+.performance-more {
+  display: inline-flex;
+  min-height: 2.25rem;
+  align-items: center;
+  gap: .35rem;
+  border-radius: .5rem;
+  padding: .25rem .5rem;
+  color: #0f766e;
+  font-size: .8rem;
+  font-weight: 800;
+}
+.performance-more:hover { background: #ecfdf5; }
+.performance-more:focus-visible { outline: 2px solid #0f766e; outline-offset: 2px; }
 </style>
