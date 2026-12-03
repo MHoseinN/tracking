@@ -96,6 +96,7 @@ async function handleLogin() {
     } else {
       toast.error('نام کاربری یا رمز عبور اشتباه است');
       loginError.value = loginResult.message || 'نام کاربری یا رمز عبور اشتباه است';
+      form.password = '';
     }
 
     return loginResult;
