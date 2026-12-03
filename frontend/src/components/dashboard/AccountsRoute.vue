@@ -1,14 +1,8 @@
 <template>
   <div>
     <Teleport to="#app-shell-actions">
-      <AppButton variant="primary" icon="document" block @click="router.push('/lists')">رفتن به لیست‌ها</AppButton>
-      <AppButton variant="info" block @click="exportInvoices">
-        گزارش‌گیری
-        <template #trailing><svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-            d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-        </svg></template>
-      </AppButton>
+      <AppButton variant="primary" block @click="router.push('/lists')">رفتن به لیست‌ها</AppButton>
+      <AppButton variant="info" block @click="exportInvoices">گزارش‌گیری</AppButton>
     </Teleport>
     <div class="mb-5 rounded-lg border border-amber-200 bg-amber-50 px-5 py-4 text-sm leading-7 text-amber-900">
       این صفحه فقط برای مشاهده و ویرایش حساب‌های مستقل نسخه قبلی نگه داشته شده است. حساب‌ها و فاکتورهای جدید از مسیر
