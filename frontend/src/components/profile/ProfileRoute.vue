@@ -17,7 +17,7 @@
       </section>
 
       <div class="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(260px,1fr)]">
-        <section class="app-panel p-5 sm:p-6" aria-labelledby="profile-details-title">
+        <section class="profile-details app-panel p-4 sm:p-5" aria-labelledby="profile-details-title">
           <div class="flex items-center gap-3">
             <span class="profile-section-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-5 w-5">
@@ -27,29 +27,25 @@
             <h2 id="profile-details-title" class="text-lg font-black text-slate-900">اطلاعات شخصی</h2>
           </div>
 
-          <form class="mt-6 grid gap-5 sm:grid-cols-2" @submit.prevent="saveProfile">
+          <form class="mt-4 grid gap-3 sm:grid-cols-2" @submit.prevent="saveProfile">
             <AppFormField for-id="profile-first-name" label="نام" required>
               <template #default="{ controlId }"><input :id="controlId" v-model.trim="form.first_name" maxlength="50"
-                  autocomplete="given-name" class="app-input h-12" /></template>
+                  autocomplete="given-name" class="app-input h-10" /></template>
             </AppFormField>
             <AppFormField for-id="profile-last-name" label="نام خانوادگی" required>
               <template #default="{ controlId }"><input :id="controlId" v-model.trim="form.last_name" maxlength="70"
-                  autocomplete="family-name" class="app-input h-12" /></template>
+                  autocomplete="family-name" class="app-input h-10" /></template>
             </AppFormField>
             <AppFormField for-id="profile-username" label="نام کاربری" required>
               <template #default="{ controlId }"><input :id="controlId" v-model.trim="form.username" maxlength="50"
-                  autocomplete="username" dir="ltr" class="app-input h-12 text-left" /></template>
+                  autocomplete="username" dir="ltr" class="app-input h-10 text-left" /></template>
             </AppFormField>
             <AppFormField for-id="profile-phone" label="شماره تماس">
               <template #default="{ controlId }"><input :id="controlId" v-model.trim="form.phone" maxlength="50"
-                  autocomplete="tel" dir="ltr" class="app-input h-12 text-left" /></template>
+                  autocomplete="tel" dir="ltr" class="app-input h-10 text-left" /></template>
             </AppFormField>
-            <AppFormField for-id="profile-role" label="نقش">
-              <template #default="{ controlId }"><input :id="controlId" :value="roleLabel" readonly
-                  aria-readonly="true" class="app-input h-12 cursor-default bg-slate-50 text-slate-500" /></template>
-            </AppFormField>
-            <div class="flex items-end sm:justify-end">
-              <AppButton type="submit" variant="primary" size="lg" :loading="saving" :disabled="!hasChanges" block>
+            <div class="flex items-center justify-end sm:col-span-2">
+              <AppButton type="submit" variant="primary" :loading="saving" :disabled="!hasChanges" class="w-full sm:w-auto">
                 ذخیره تغییرات
               </AppButton>
             </div>
@@ -180,6 +176,7 @@ onMounted(loadProfile);
   background: #e5f6ef;
   color: #0b876a;
 }
+.profile-details :deep(.app-label) { margin-bottom: .35rem; font-size: .8rem; }
 @media (max-width: 639px) {
   .profile-identity { padding: 1.25rem; }
   .profile-identity__avatar { width: 3.75rem; height: 3.75rem; flex-basis: 3.75rem; }
