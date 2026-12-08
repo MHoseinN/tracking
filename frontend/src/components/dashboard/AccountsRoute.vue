@@ -2,7 +2,6 @@
   <div>
     <Teleport to="#app-shell-actions">
       <AppButton variant="primary" block @click="router.push('/lists')">رفتن به لیست‌ها</AppButton>
-      <AppButton variant="info" block @click="exportInvoices">گزارش‌گیری</AppButton>
     </Teleport>
     <div class="mb-5 rounded-lg border border-amber-200 bg-amber-50 px-5 py-4 text-sm leading-7 text-amber-900">
       این صفحه فقط برای مشاهده و ویرایش حساب‌های مستقل نسخه قبلی نگه داشته شده است. حساب‌ها و فاکتورهای جدید از مسیر
@@ -70,7 +69,6 @@ import UndoBar from '../UndoBar.vue';
 import { usePaginatedList } from '../../composables/usePaginatedList';
 import { useUndoAction } from '../../composables/useUndoAction';
 import { toGregorianDate, toPersianDate } from '../../utils/dateConverter';
-import { exportRowsToExcel } from '../../utils/exportToExcel';
 
 const router = useRouter();
 const toast = useToast();
@@ -282,22 +280,6 @@ async function handleStatusChange({ id, field, value }) {
 // Navigate to customer detail page
 function navigateToCustomer(customerId) {
   router.push(`/customer/${customerId}`);
-}
-
-function exportInvoices() {
-  exportRowsToExcel({
-    fileName: 'invoices-export',
-    sheetTitle: 'فهرست فاکتورها',
-    headers: ['نام مشتری', 'تاریخ شمسی', 'مبلغ', 'وضعیت ارسال', 'وضعیت تسویه', 'یادداشت'],
-    rows: displayedInvoices.value.map((invoice) => [
-      invoice.customer_name || '',
-      toPersianDate(invoice.date),
-      Number(invoice.price || 0).toLocaleString('fa-IR'),
-      invoice.is_shipped ? 'ارسال شده' : 'ارسال نشده',
-      invoice.is_settled ? 'تسویه شده' : 'تسویه نشده',
-      invoice.notes || invoice.description || ''
-    ])
-  });
 }
 
 watch([searchCustomerName, searchDate, statusFilter], () => {

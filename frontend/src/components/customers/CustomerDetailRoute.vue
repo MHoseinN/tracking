@@ -1,9 +1,8 @@
 <template>
   <div ref="tableSectionRef" class="space-y-5">
     <Teleport to="#app-shell-actions">
-      <AppButton :variant="view === 'account' ? 'primary' : 'secondary'" block @click="setView('account')">حساب</AppButton>
-      <AppButton :variant="view === 'stats' ? 'primary' : 'secondary'" block @click="setView('stats')">آمار</AppButton>
-      <AppButton variant="info" block @click="exportCustomerLists">گزارش‌گیری</AppButton>
+      <AppButton :variant="view === 'account' ? 'primary' : 'secondary'" block @click="setView('account')">لیست‌ها</AppButton>
+      <AppButton :variant="view === 'stats' ? 'primary' : 'secondary'" block @click="setView('stats')">حساب</AppButton>
       <AppButton variant="secondary" block @click="router.push('/users')">بازگشت</AppButton>
     </Teleport>
 
@@ -161,7 +160,6 @@ import { useDeliveryListStore } from '../../stores/deliveryListStore';
 import { useInvoiceStore } from '../../stores/invoiceStore';
 import { usePaginatedList } from '../../composables/usePaginatedList';
 import { useCustomerProfileForm } from '../../composables/useCustomerProfileForm';
-import { exportRowsToExcel } from '../../utils/exportToExcel';
 import { toPersianDate } from '../../utils/dateConverter';
 import { normalizeNumericSearch } from '../../utils/numberSearch';
 import { invoiceWorkflowStatus } from '../../utils/invoiceWorkflowStatus';
@@ -468,15 +466,6 @@ function displayListNumber(list) {
 function formatNumber(value) { return Math.round(Number(value) || 0).toLocaleString('fa-IR'); }
 function formatCurrency(value) { return `${formatNumber(value)} تومان`; }
 function formatDate(value) { return value ? toPersianDate(String(value).slice(0, 10)) : '—'; }
-
-function exportCustomerLists() {
-  exportRowsToExcel({
-    fileName: `customer-${customerId.value}-lists`, sheetTitle: `لیست‌های ${customer.value?.name || 'مشتری'}`,
-    headers: ['شماره لیست', 'تاریخ تحویل', 'وضعیت لیست', 'فاکتور', 'ارسال', 'تسویه', 'مبلغ فاکتور'],
-    rows: sortedLists.value.map((list) => [list.list_number || list.id, formatDate(list.delivered_at),
-    list.status, list.invoice_status, list.invoice_send_status, list.settlement_status, list.invoice_total_toman])
-  });
-}
 </script>
 
 <style scoped>

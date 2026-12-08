@@ -1,9 +1,5 @@
 <template>
   <div ref="tableSectionRef">
-    <Teleport to="#app-shell-actions">
-      <AppButton variant="info" block @click="exportCustomers">گزارش‌گیری</AppButton>
-    </Teleport>
-
     <p v-if="errorMessage" class="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">{{ errorMessage }}</p>
 
     <AppTablePanel title="مدیریت مشتریان"
@@ -25,7 +21,7 @@
         </AppFilterBar>
       </template>
       <AppDataTable class="customers-table" :column-count="9" :loading="loading" :empty="!sortedRows.length"
-        min-width="100%" loading-message="در حال دریافت مشتریان..." empty-message="مشتری‌ای با این فیلتر پیدا نشد.">
+        :min-width="1024" loading-message="در حال دریافت مشتریان..." empty-message="مشتری‌ای با این فیلتر پیدا نشد.">
         <template #head>
           <tr>
             <th>ردیف</th><th>نام مشتری</th><th>وضعیت مشتری</th><th>وضعیت مالی</th>
@@ -61,7 +57,7 @@
           <td class="text-center" dir="ltr">{{ row.phone || '—' }}</td>
           <td class="text-center">{{ row.referrer || '—' }}</td>
           <td>
-            <div class="flex flex-wrap items-center justify-center gap-1">
+            <div class="flex flex-nowrap items-center justify-center gap-1 whitespace-nowrap">
               <AppIconButton label="مشاهده صفحه مشتری" size="sm" variant="secondary" @click="navigateToCustomer(row.id)">
                 <svg class="h-4 w-4" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                   <circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" />
@@ -108,7 +104,6 @@ import AppFilterBar from '../ui/AppFilterBar.vue';
 import AppIconButton from '../ui/AppIconButton.vue';
 import AppTablePanel from '../ui/AppTablePanel.vue';
 import { useInvoiceStore } from '../../stores/invoiceStore';
-import { exportRowsToExcel } from '../../utils/exportToExcel';
 import { getAccountStatusTone } from '../../utils/statusStyles';
 import { usePaginatedList } from '../../composables/usePaginatedList';
 import { useUndoAction } from '../../composables/useUndoAction';
@@ -232,28 +227,22 @@ async function loadOverview() {
   catch { errorMessage.value = 'دریافت فهرست مشتریان با خطا مواجه شد.'; }
   finally { loading.value = false; }
 }
-function exportCustomers() {
-  exportRowsToExcel({ fileName: 'customers-export', sheetTitle: 'فهرست مشتریان',
-    headers: ['نام', 'نام خانوادگی', 'وضعیت مشتری', 'وضعیت مالی', 'تعداد لیست', 'مبلغ کل', 'شماره تماس', 'معرف'],
-    rows: sortedRows.value.map((row) => [row.first_name || '', row.last_name || '', row.account_status || '', financialStatus(row),
-      row.list_count, row.total_invoices_amount, row.phone || '', row.referrer || '']) });
-}
 onMounted(async () => { await Promise.all([loadOverview(), invoiceStore.fetchCustomers()]); });
 </script>
 
 <style scoped>
 .customers-table :deep(.app-table) { width: 100%; table-layout: fixed; }
-.customers-table :deep(.app-table-wrapper) { overflow-x: hidden; }
+.customers-table :deep(.app-table-wrapper) { overflow-x: auto; }
 .customers-table :deep(th), .customers-table :deep(td) { padding: .65rem .45rem; vertical-align: middle; }
 .customers-table :deep(th:nth-child(1)) { width: 4%; }
-.customers-table :deep(th:nth-child(2)) { width: 18%; }
+.customers-table :deep(th:nth-child(2)) { width: 16%; }
 .customers-table :deep(th:nth-child(3)) { width: 11%; }
 .customers-table :deep(th:nth-child(4)) { width: 10%; }
 .customers-table :deep(th:nth-child(5)) { width: 7%; }
 .customers-table :deep(th:nth-child(6)) { width: 13%; }
 .customers-table :deep(th:nth-child(7)) { width: 12%; }
 .customers-table :deep(th:nth-child(8)) { width: 13%; }
-.customers-table :deep(th:nth-child(9)) { width: 12%; }
+.customers-table :deep(th:nth-child(9)) { width: 14%; }
 .customers-table :deep(.customer-sort-button) { display: inline-flex; width: 100%; align-items: center; justify-content: center; gap: .35rem; font: inherit; color: inherit; }
 .customers-table :deep(.customer-sort-button:hover) { color: #4338ca; }
 .customers-table :deep(.customer-sort-button:focus-visible) { border-radius: .35rem; outline: 2px solid #818cf8; outline-offset: 2px; }

@@ -39,14 +39,14 @@ function createReportService(db) {
     }
 
     const invoiceRows = db.prepare(`
-      SELECT invoices.id, invoices.delivery_list_id, invoices.customer_id,
+      SELECT invoices.id, invoices.delivery_list_id, delivery_lists.customer_id,
              COALESCE(customers.name, delivery_lists.customer_name_snapshot, 'بدون نام') AS customer_name,
              invoices.final_amount_toman, invoices.send_status,
              invoices.settlement_status,
              COALESCE(invoices.issued_at, invoices.date) AS report_at
       FROM invoices
       JOIN delivery_lists ON delivery_lists.id = invoices.delivery_list_id
-      LEFT JOIN customers ON customers.id = invoices.customer_id
+      LEFT JOIN customers ON customers.id = delivery_lists.customer_id
       WHERE invoices.status = 'ISSUED'
         AND invoices.deleted_at IS NULL
         AND delivery_lists.archived_at IS NULL

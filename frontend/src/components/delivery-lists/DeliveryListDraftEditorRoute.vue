@@ -816,8 +816,14 @@ function syncCustomerId() {
 }
 
 function openCustomerSearch() {
+  const wasOpen = customerSearchOpen.value;
   customerSearchOpen.value = true;
   if (customerActiveIndex.value >= filteredCustomers.value.length) customerActiveIndex.value = -1;
+  if (!wasOpen) {
+    invoiceStore.fetchCustomers().catch(() => {
+      toast.error(invoiceStore.error || 'به‌روزرسانی حساب مشتریان انجام نشد');
+    });
+  }
 }
 
 function handleCustomerSearchInput() {

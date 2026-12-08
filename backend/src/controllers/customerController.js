@@ -86,10 +86,11 @@ function getAllCustomers(req, res) {
              COALESCE(open_lists.open_list_count, 0) AS open_list_count
       FROM customers c
       LEFT JOIN (
-        SELECT customer_id, SUM(final_amount_toman) AS invoiced_total_toman
-        FROM invoices
-        WHERE delivery_list_id IS NOT NULL AND status = 'ISSUED' AND deleted_at IS NULL
-        GROUP BY customer_id
+        SELECT dl.customer_id, SUM(i.final_amount_toman) AS invoiced_total_toman
+        FROM invoices i
+        JOIN delivery_lists dl ON dl.id = i.delivery_list_id
+        WHERE dl.archived_at IS NULL AND i.status = 'ISSUED' AND i.deleted_at IS NULL
+        GROUP BY dl.customer_id
       ) workflow ON workflow.customer_id = c.id
       LEFT JOIN (
         SELECT dl.customer_id, SUM(p.amount_toman) AS paid_total_toman
@@ -147,16 +148,14 @@ function getCustomersOverview(req, res) {
           WHERE dl.customer_id = c.id AND dl.archived_at IS NULL
         ) AS list_count,
         (SELECT COUNT(*)
-           FROM invoices i
-          WHERE i.customer_id = c.id
-            AND i.delivery_list_id IS NOT NULL
+           FROM invoices i JOIN delivery_lists dl ON dl.id = i.delivery_list_id
+          WHERE dl.customer_id = c.id AND dl.archived_at IS NULL
             AND i.status = 'ISSUED'
             AND i.deleted_at IS NULL
         ) AS invoice_count,
         (SELECT COALESCE(SUM(i.final_amount_toman), 0)
-           FROM invoices i
-          WHERE i.customer_id = c.id
-            AND i.delivery_list_id IS NOT NULL
+           FROM invoices i JOIN delivery_lists dl ON dl.id = i.delivery_list_id
+          WHERE dl.customer_id = c.id AND dl.archived_at IS NULL
             AND i.status = 'ISSUED'
             AND i.deleted_at IS NULL
         ) AS total_invoices_amount,

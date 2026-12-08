@@ -42,16 +42,6 @@ const routes = [
     props: true
   },
   {
-    path: '/reports',
-    name: 'Reports',
-    component: () => import('./components/reports/ReportsRoute.vue'),
-    meta: {
-      requiresAuth: true,
-      title: 'آمار',
-      subtitle: 'مرور روند درآمد، فاکتورها و عملکرد مشتریان'
-    }
-  },
-  {
     path: '/users',
     name: 'UsersManagement',
     component: () => import('./components/users/UsersManagementRoute.vue'),

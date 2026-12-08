@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const Database = require('better-sqlite3');
 const { runMigrations } = require('../src/db/migrations');
+const { createReportService } = require('../src/services/reportService');
 
 function createLegacyDatabase({ includeLegacyInvoice = true } = {}) {
   const db = new Database(':memory:');
@@ -233,6 +234,71 @@ test('customer financial status uses outstanding invoices and removes the retire
       status: (code) => { throw new Error(`Unexpected status ${code}`); }
     });
     assert.equal(workflow.summary.net_balance_toman, 500);
+  } finally {
+    db.close();
+    if (previousDatabase) require.cache[databasePath] = previousDatabase; else delete require.cache[databasePath];
+    if (previousController) require.cache[controllerPath] = previousController; else delete require.cache[controllerPath];
+  }
+});
+
+test('customer balances follow the current owner of active lists', () => {
+  const db = createLegacyDatabase({ includeLegacyInvoice: false });
+  const databasePath = require.resolve('../src/db/database');
+  const controllerPath = require.resolve('../src/controllers/customerController');
+  const previousDatabase = require.cache[databasePath];
+  const previousController = require.cache[controllerPath];
+  try {
+    runMigrations(db);
+    for (const column of ['first_name', 'last_name', 'phone', 'referrer', 'account_status']) {
+      if (!db.prepare("SELECT 1 FROM pragma_table_info('customers') WHERE name = ?").get(column)) {
+        db.exec(`ALTER TABLE customers ADD COLUMN ${column} TEXT`);
+      }
+    }
+    db.prepare('INSERT INTO customers (name) VALUES (?)').run('مالک دوم');
+    const listId = db.prepare(`
+      INSERT INTO delivery_lists (
+        list_number, customer_id, customer_name_snapshot, status,
+        delivered_at, created_by_user_id
+      ) VALUES (?, ?, ?, 'DELIVERED', ?, ?)
+    `).run('LST-TEST', 1, 'مشتری قدیمی', '2026-09-01', 1).lastInsertRowid;
+    db.prepare(`
+      INSERT INTO invoices (
+        customer_id, date, price, delivery_list_id, invoice_type,
+        status, final_amount_toman
+      ) VALUES (?, ?, ?, ?, 'PRIMARY', 'ISSUED', ?)
+    `).run(1, '2026-09-01', 1000, listId, 1000);
+
+    require.cache[databasePath] = { id: databasePath, filename: databasePath, loaded: true, exports: db };
+    delete require.cache[controllerPath];
+    const controller = require(controllerPath);
+    const readCustomers = () => {
+      let all;
+      let overview;
+      controller.getAllCustomers({}, { json: (value) => { all = value; } });
+      controller.getCustomersOverview({}, { json: (value) => { overview = value; } });
+      return { all, overview };
+    };
+
+    let result = readCustomers();
+    assert.equal(result.all.find((customer) => customer.id === 1).balance_toman, 1000);
+    assert.equal(result.overview.find((customer) => customer.id === 1).net_balance_toman, 1000);
+
+    // Older invoices can still carry the previous customer id after a list transfer.
+    db.prepare('UPDATE delivery_lists SET customer_id = 2 WHERE id = ?').run(listId);
+    result = readCustomers();
+    assert.equal(result.all.find((customer) => customer.id === 1).balance_toman, 0);
+    assert.equal(result.all.find((customer) => customer.id === 2).balance_toman, 1000);
+    assert.equal(result.overview.find((customer) => customer.id === 1).invoice_count, 0);
+    assert.equal(result.overview.find((customer) => customer.id === 2).net_balance_toman, 1000);
+    assert.equal(createReportService(db).getOverview().top_customers[0].customer_id, 2);
+
+    db.prepare('UPDATE delivery_lists SET archived_at = CURRENT_TIMESTAMP WHERE id = ?').run(listId);
+    result = readCustomers();
+    assert.equal(result.all.find((customer) => customer.id === 1).balance_toman, 0);
+    assert.equal(result.all.find((customer) => customer.id === 2).balance_toman, 0);
+    assert.equal(result.overview.find((customer) => customer.id === 2).invoice_count, 0);
+    assert.equal(result.overview.find((customer) => customer.id === 2).net_balance_toman, 0);
+    assert.equal(createReportService(db).getOverview().top_customers.length, 0);
   } finally {
     db.close();
     if (previousDatabase) require.cache[databasePath] = previousDatabase; else delete require.cache[databasePath];
