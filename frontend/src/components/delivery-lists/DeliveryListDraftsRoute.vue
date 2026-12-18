@@ -1,14 +1,19 @@
 <template>
   <div ref="tableSectionRef" class="space-y-5">
+    <AppRouteHeader>
+      <AppButton variant="primary" :loading="creatingList" @click="createNewList">لیست جدید</AppButton>
+      <AppButton variant="secondary" @click="openCustomerForm">مشتری جدید</AppButton>
+    </AppRouteHeader>
+
     <div v-if="hasPendingInvoices" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
       <span>لیست‌های دارای برگشتی در انتظار صدور فاکتور هستند.</span>
       <AppButton variant="secondary" @click="invoiceStatusFilter = 'WAITING'">نمایش لیست‌های در انتظار فاکتور</AppButton>
     </div>
 
-    <AppTablePanel title="مرکز  لیست‌ها" :count="draftStore.loading ? null : filteredDrafts.length">
+    <AppTablePanel>
       <template #filters>
-        <AppFilterBar :expanded="filtersExpanded" collapsible columns-class="md:grid-cols-2 xl:grid-cols-4"
-          advanced-columns-class="md:grid-cols-2 xl:grid-cols-4" @update:expanded="filtersExpanded = $event">
+        <AppFilterBar :expanded="filtersExpanded" collapsible columns-class="md:grid-cols-2 lg:grid-cols-4"
+          advanced-columns-class="md:grid-cols-2 lg:grid-cols-4" @update:expanded="filtersExpanded = $event">
           <label class="app-filter-field">
             <span class="app-filter-label">جستجو</span>
             <input v-model.trim="searchQuery" type="search" placeholder="مشتری یا شماره لیست"
@@ -123,6 +128,9 @@
       </template>
     </AppTablePanel>
 
+    <CustomerFormModal :is-open="showCustomerForm" :existing-customers="invoiceStore.customers"
+      @close="showCustomerForm = false" @saved="handleCustomerSaved" />
+
     <ConfirmModal :is-open="Boolean(draftToDelete)" title="حذف رکورد لیست"
       :message="`آیا از حذف ${draftToDelete?.list_number ? `لیست شماره ${draftToDelete.list_number}` : 'این پیش‌نویس'}${draftToDelete?.customer_name ? ` مربوط به مشتری «${draftToDelete.customer_name}»` : ''} مطمئن هستید؟`"
       :loading="deleting" confirm-text="بله، حذف شود" loading-text="در حال حذف..." @confirm="confirmDelete"
@@ -144,10 +152,12 @@
 </template>
 
 <script setup>
+import AppRouteHeader from '../ui/AppRouteHeader.vue';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useToast } from 'vue-toastification';
 import ConfirmModal from '../ConfirmModal.vue';
+import CustomerFormModal from '../CustomerFormModal.vue';
 import CustomSelect from '../CustomSelect.vue';
 import JalaliDatePicker from '../JalaliDatePicker.vue';
 import AppPagination from '../AppPagination.vue';
@@ -176,6 +186,35 @@ const toast = useToast();
 const draftStore = useDeliveryListStore();
 const invoiceStore = useInvoiceStore();
 const tableSectionRef = ref(null);
+const creatingList = ref(false);
+const showCustomerForm = ref(false);
+
+async function openCustomerForm() {
+  try {
+    await invoiceStore.fetchCustomers();
+    showCustomerForm.value = true;
+  } catch {
+    toast.error(invoiceStore.error || 'دریافت فهرست مشتریان انجام نشد');
+  }
+}
+
+async function handleCustomerSaved() {
+  showCustomerForm.value = false;
+  await Promise.allSettled([invoiceStore.fetchCustomers(), invoiceStore.fetchCustomersOverview()]);
+}
+
+async function createNewList() {
+  if (creatingList.value) return;
+  creatingList.value = true;
+  try {
+    const result = await draftStore.createDraft();
+    if (!result.success) return toast.error(result.message);
+    await router.push(`/lists/${result.data.id}/edit`);
+  } finally {
+    creatingList.value = false;
+  }
+}
+
 const searchQuery = ref('');
 const filtersExpanded = ref(false);
 const deliveryDateFilter = ref('');
@@ -604,5 +643,35 @@ function formatDate(value) {
   white-space: normal;
   text-align: center;
   line-height: 1.35;
+}
+
+@media (max-width: 1599px) and (pointer: coarse) {
+  .delivery-lists-table :deep(.app-table th),
+  .delivery-lists-table :deep(.app-table td) {
+    padding-right: 0.25rem;
+    padding-left: 0.25rem;
+    font-size: 0.75rem;
+  }
+
+  .delivery-lists-table :deep(.app-table th) {
+    font-size: 0.68rem;
+  }
+
+  .delivery-lists-table :deep(.app-status-button),
+  .delivery-lists-table :deep(.app-status-badge) {
+    padding-right: 0.25rem;
+    padding-left: 0.25rem;
+    font-size: 0.68rem;
+  }
+
+  .delivery-list-actions {
+    gap: 0.2rem;
+  }
+
+  .delivery-list-actions :deep(.app-icon-button) {
+    width: 2rem;
+    height: 2rem;
+    flex-basis: 2rem;
+  }
 }
 </style>

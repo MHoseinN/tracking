@@ -1,11 +1,14 @@
 <template>
   <div ref="tableSectionRef">
+    <AppRouteHeader>
+      <AppButton variant="primary" @click="openAddModal">مشتری جدید</AppButton>
+    </AppRouteHeader>
+
     <p v-if="errorMessage" class="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">{{ errorMessage }}</p>
 
-    <AppTablePanel title="مدیریت مشتریان"
-      :count="loading ? null : sortedRows.length">
+    <AppTablePanel>
       <template #filters>
-        <AppFilterBar :expanded="filtersExpanded" collapsible columns-class="md:grid-cols-1"
+        <AppFilterBar :expanded="filtersExpanded" collapsible columns-class="md:grid-cols-3"
           advanced-columns-class="md:grid-cols-2" @update:expanded="filtersExpanded = $event">
           <label class="app-filter-field"><span class="app-filter-label">جست‌وجوی مشتری</span>
             <input v-model.trim="searchQuery" class="app-filter-control" type="search" placeholder="نام مشتری یا شماره تماس" /></label>
@@ -90,6 +93,7 @@
 </template>
 
 <script setup>
+import AppRouteHeader from '../ui/AppRouteHeader.vue';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useToast } from 'vue-toastification';

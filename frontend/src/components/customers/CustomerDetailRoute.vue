@@ -1,10 +1,11 @@
 <template>
   <div ref="tableSectionRef" class="space-y-5">
-    <Teleport to="#app-shell-actions">
+    <AppRouteHeader>
+      <AppButton variant="primary" :loading="creatingList" @click="createCustomerList">لیست جدید برای مشتری</AppButton>
       <AppButton :variant="view === 'account' ? 'primary' : 'secondary'" block @click="setView('account')">لیست‌ها</AppButton>
       <AppButton :variant="view === 'stats' ? 'primary' : 'secondary'" block @click="setView('stats')">حساب</AppButton>
       <AppButton variant="secondary" block @click="router.push('/users')">بازگشت</AppButton>
-    </Teleport>
+    </AppRouteHeader>
 
     <CustomerSummaryPanel :customer="customer" :show-stats="view === 'stats'" :financial-status="financialStatus"
       :settled-amount="formatCurrency(summary.paid_total_toman)"
@@ -19,8 +20,8 @@
 
     <AppTablePanel v-if="view === 'account'">
       <template #filters>
-        <AppFilterBar :expanded="filtersExpanded" collapsible columns-class="md:grid-cols-2 xl:grid-cols-4"
-          advanced-columns-class="md:grid-cols-4" @update:expanded="filtersExpanded = $event">
+        <AppFilterBar :expanded="filtersExpanded" collapsible columns-class="md:grid-cols-2 lg:grid-cols-4"
+          advanced-columns-class="md:grid-cols-2 lg:grid-cols-4" @update:expanded="filtersExpanded = $event">
           <label class="app-filter-field"><span class="app-filter-label">جست‌وجوی لیست</span>
             <input v-model.trim="searchQuery" class="app-filter-control" type="search"
               placeholder="جست‌وجوی شماره لیست" /></label>
@@ -138,6 +139,7 @@
 </template>
 
 <script setup>
+import AppRouteHeader from '../ui/AppRouteHeader.vue';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useToast } from 'vue-toastification';
@@ -171,6 +173,20 @@ const toast = useToast();
 const invoiceStore = useInvoiceStore();
 const deliveryListStore = useDeliveryListStore();
 const customerId = computed(() => Number(props.id));
+const creatingList = ref(false);
+
+async function createCustomerList() {
+  if (creatingList.value) return;
+  creatingList.value = true;
+  try {
+    const result = await deliveryListStore.createDraft();
+    if (!result.success) return toast.error(result.message);
+    await router.push({ path: `/lists/${result.data.id}/edit`, query: { customer_id: customerId.value } });
+  } finally {
+    creatingList.value = false;
+  }
+}
+
 const view = computed(() => route.query.view === 'stats' ? 'stats' : 'account');
 const financialStatus = computed(() => {
   const net = Number(summary.value.invoiced_total_toman || 0) - Number(summary.value.paid_total_toman || 0);

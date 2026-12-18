@@ -1,10 +1,7 @@
 <template>
   <router-view v-slot="{ Component, route: currentRoute }">
     <Login v-if="currentRoute.name === 'Login'" key="login" />
-    <AppShell
-      v-else-if="currentRoute.meta.requiresAuth && authStore.isAuthenticated"
-      :title="currentRoute.meta.title || ''"
-    >
+    <AppShell v-else-if="currentRoute.meta.requiresAuth && authStore.isAuthenticated">
       <component :is="Component" :key="currentRoute.fullPath" />
     </AppShell>
     <component v-else-if="!currentRoute.meta.requiresAuth" :is="Component" :key="currentRoute.fullPath" />

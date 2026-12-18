@@ -1,6 +1,6 @@
 <template>
   <div class="app-filter-bar">
-    <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+    <div class="grid gap-2 md:grid-cols-2 lg:grid-cols-3">
       <label v-if="showTextInput" class="app-filter-field">
         <span class="app-filter-label">جست‌وجوی مشتری</span>
         <input :value="textModelValue" type="search" :placeholder="textPlaceholder" class="app-filter-control"

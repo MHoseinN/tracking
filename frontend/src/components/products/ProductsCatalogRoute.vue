@@ -1,9 +1,9 @@
 <template>
   <div>
-    <Teleport to="#app-shell-actions">
+    <AppRouteHeader>
       <AppButton variant="primary" block @click="router.push('/products/manage')">مدیریت محصولات</AppButton>
       <AppButton variant="info" block @click="showPriceVersionsModal = true">نسخه‌های قیمت</AppButton>
-    </Teleport>
+    </AppRouteHeader>
 
     <div class="grid items-start gap-4 xl:grid-cols-[230px_minmax(0,1fr)]">
       <ProductCatalogSidebar :category-tree="categoryTree" :selected-category-id="selectedCategoryId"
@@ -23,6 +23,7 @@
 </template>
 
 <script setup>
+import AppRouteHeader from '../ui/AppRouteHeader.vue';
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useToast } from 'vue-toastification';

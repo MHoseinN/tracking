@@ -1,11 +1,11 @@
 <template>
   <div class="space-y-6">
-    <Teleport to="#app-shell-actions">
+    <AppRouteHeader>
       <label class="app-filter-field w-full">
         <span class="app-filter-label">سال آماری</span>
         <CustomSelect v-model="selectedYear" :options="yearOptions" trigger-class="app-filter-control" />
       </label>
-    </Teleport>
+    </AppRouteHeader>
 
     <AppContentState v-if="loading" loading message="در حال بارگذاری نمای کلی سیستم..."
       surface-class="border-0 bg-transparent py-24 shadow-none" />
@@ -113,6 +113,7 @@
 </template>
 
 <script setup>
+import AppRouteHeader from '../ui/AppRouteHeader.vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import AppContentState from '../AppContentState.vue';

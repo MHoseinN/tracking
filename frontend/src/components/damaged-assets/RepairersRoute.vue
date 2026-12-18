@@ -1,14 +1,14 @@
 <template>
   <div ref="tableRef" class="space-y-5">
-    <Teleport to="#app-shell-actions">
+    <AppRouteHeader>
       <AppButton variant="secondary" block @click="router.push('/damaged-assets')">بازگشت</AppButton>
       <AppButton variant="primary" block @click="openRepairer()">افزودن تعمیرکننده</AppButton>
-    </Teleport>
+    </AppRouteHeader>
 
     <AppTablePanel title="تعمیرکننده‌ها و مراکز خدمات" :count="loading ? null : filteredRepairers.length"
       description="بدهی هر مرکز از هزینه تعمیر اقلام منهای پرداخت‌های ثبت‌شده محاسبه می‌شود.">
       <template #filters>
-        <AppFilterBar columns-class="md:grid-cols-2 xl:grid-cols-3">
+        <AppFilterBar columns-class="md:grid-cols-2 lg:grid-cols-3">
           <label class="app-filter-field"><span class="app-filter-label">جست‌وجو</span>
             <input v-model.trim="search" type="search" class="app-filter-control" placeholder="نام یا شماره تماس" /></label>
           <label class="app-filter-field"><span class="app-filter-label">وضعیت بدهی</span>
@@ -93,6 +93,7 @@
 </template>
 
 <script setup>
+import AppRouteHeader from '../ui/AppRouteHeader.vue';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useToast } from 'vue-toastification';

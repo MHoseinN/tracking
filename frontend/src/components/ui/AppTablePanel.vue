@@ -4,13 +4,13 @@
       <slot name="header">
         <div v-if="title || description" class="min-w-0">
           <div class="flex flex-wrap items-center gap-2">
-            <h2 class="text-lg font-black text-slate-900">{{ title }}</h2>
+            <h2 class="text-base font-black text-slate-900">{{ title }}</h2>
             <span v-if="count !== null" class="app-table-panel__count">{{ Number(count).toLocaleString('fa-IR') }} ردیف</span>
           </div>
           <p v-if="description" class="mt-1 text-xs leading-6 text-slate-500">{{ description }}</p>
         </div>
       </slot>
-      <div v-if="$slots.filters" :class="title || description ? 'mt-4' : ''">
+      <div v-if="$slots.filters" :class="title || description ? 'mt-2' : ''">
         <slot name="filters" />
       </div>
     </header>

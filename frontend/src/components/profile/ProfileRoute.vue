@@ -1,5 +1,6 @@
 <template>
   <div class="space-y-5" dir="rtl">
+    <AppRouteHeader />
     <AppContentState v-if="loading" loading message="در حال دریافت پروفایل..."
       surface-class="border-0 bg-transparent py-24 shadow-none" />
 
@@ -79,6 +80,7 @@
 </template>
 
 <script setup>
+import AppRouteHeader from '../ui/AppRouteHeader.vue';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useToast } from 'vue-toastification';
 import AppContentState from '../AppContentState.vue';

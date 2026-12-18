@@ -1,6 +1,6 @@
 <template>
   <div>
-    <Teleport to="#app-shell-actions">
+    <AppRouteHeader>
       <button v-if="list?.status === 'DRAFT'" type="button"
         class="app-button-primary w-full bg-emerald-600 hover:bg-emerald-700"
         @click="requestFinalizeDelivery">ثبت نهایی تحویل</button>
@@ -19,7 +19,7 @@
         {{ loadingSettlement ? 'در حال دریافت...' : 'پرداخت و تسویه' }}
       </button>
       <button type="button" class="app-button-secondary w-full" @click="router.push('/lists')">بازگشت</button>
-    </Teleport>
+    </AppRouteHeader>
 
     <AppContentState v-if="loading" loading message="در حال دریافت جزئیات لیست..." />
 
@@ -130,6 +130,7 @@
 </template>
 
 <script setup>
+import AppRouteHeader from '../ui/AppRouteHeader.vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useToast } from 'vue-toastification';

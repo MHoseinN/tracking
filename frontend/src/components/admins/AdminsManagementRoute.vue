@@ -1,12 +1,12 @@
 <template>
   <div ref="tableSectionRef">
-    <Teleport to="#app-shell-actions">
+    <AppRouteHeader>
       <AppButton variant="primary" block @click="openAddModal">افزودن ادمین</AppButton>
-    </Teleport>
+    </AppRouteHeader>
 
-    <AppTablePanel title="مدیریت ادمین‌ها">
+    <AppTablePanel>
       <template #filters>
-        <AppFilterBar columns-class="md:grid-cols-1">
+        <AppFilterBar columns-class="md:grid-cols-3">
           <label class="app-filter-field"><span class="app-filter-label">جستجوی ادمین</span>
             <input v-model.trim="searchQuery" class="app-filter-control" type="search"
               placeholder="نام، نام کاربری یا شماره تماس" /></label>
@@ -100,6 +100,7 @@
 </template>
 
 <script setup>
+import AppRouteHeader from '../ui/AppRouteHeader.vue';
 import { computed, onMounted, ref } from 'vue';
 import { useToast } from 'vue-toastification';
 import AppPagination from '../AppPagination.vue';

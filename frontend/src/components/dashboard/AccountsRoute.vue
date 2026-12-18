@@ -1,8 +1,8 @@
 <template>
   <div>
-    <Teleport to="#app-shell-actions">
+    <AppRouteHeader>
       <AppButton variant="primary" block @click="router.push('/lists')">رفتن به لیست‌ها</AppButton>
-    </Teleport>
+    </AppRouteHeader>
     <div class="mb-5 rounded-lg border border-amber-200 bg-amber-50 px-5 py-4 text-sm leading-7 text-amber-900">
       این صفحه فقط برای مشاهده و ویرایش حساب‌های مستقل نسخه قبلی نگه داشته شده است. حساب‌ها و فاکتورهای جدید از مسیر
       <button type="button" class="font-black text-indigo-700 hover:underline" @click="router.push('/lists')"> لیست‌ها</button>
@@ -52,6 +52,7 @@
 </template>
 
 <script setup>
+import AppRouteHeader from '../ui/AppRouteHeader.vue';
 import { ref, computed, onMounted, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useToast } from 'vue-toastification';

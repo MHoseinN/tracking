@@ -1,6 +1,6 @@
 <template>
   <div>
-    <Teleport to="#app-shell-actions">
+    <AppRouteHeader>
       <button type="button" class="app-button-primary w-full" :disabled="loading || saving" @click="openConfirm">
         ذخیره تنظیمات
       </button>
@@ -8,7 +8,7 @@
         {{ backupLoading ? 'در حال تهیه بکاپ...' : 'دریافت فایل بکاپ' }}
       </button>
       <button type="button" class="app-button-secondary w-full" @click="router.push('/home')">بازگشت</button>
-    </Teleport>
+    </AppRouteHeader>
 
     <AppContentState v-if="loading" loading message="در حال دریافت تنظیمات..." />
     <section v-else class="app-panel p-6">
@@ -47,6 +47,7 @@
 </template>
 
 <script setup>
+import AppRouteHeader from '../ui/AppRouteHeader.vue';
 import { onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useToast } from 'vue-toastification';

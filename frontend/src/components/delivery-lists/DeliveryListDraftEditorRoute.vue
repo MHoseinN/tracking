@@ -1,12 +1,12 @@
 <template>
   <div>
-    <Teleport v-if="!embedded" to="#app-shell-actions">
+    <AppRouteHeader v-if="!embedded">
       <button type="button" class="app-button-primary w-full bg-emerald-600 hover:bg-emerald-700" :disabled="finalizing"
         @click="openFinalizeConfirm">
         {{ finalizing ? (isDraft ? 'در حال ثبت تحویل...' : 'در حال ذخیره...') : (isDraft ? 'ثبت نهایی تحویل' : 'ذخیره تغییرات لیست') }}
       </button>
       <button type="button" class="app-button-secondary w-full" @click="router.push('/lists')">بازگشت</button>
-    </Teleport>
+    </AppRouteHeader>
 
     <AppContentState v-if="loading" loading message="در حال آماده‌سازی پیش‌نویس..." />
 
@@ -474,6 +474,7 @@
 </template>
 
 <script setup>
+import AppRouteHeader from '../ui/AppRouteHeader.vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
 import { useToast } from 'vue-toastification';

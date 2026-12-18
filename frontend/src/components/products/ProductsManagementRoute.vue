@@ -1,13 +1,13 @@
 <template>
   <div>
-    <Teleport to="#app-shell-actions">
+    <AppRouteHeader>
       <AppButton variant="secondary" block @click="router.push('/products')">بازگشت</AppButton>
       <AppButton variant="primary" block @click="openProductModal()">افزودن محصول</AppButton>
       <AppButton variant="primary" block @click="openCategoryModal()">افزودن دسته‌بندی</AppButton>
       <AppButton variant="secondary" block :disabled="!selectedCategoryObject" @click="openCategoryModal(selectedCategoryObject)">ویرایش دسته‌بندی</AppButton>
       <AppButton variant="secondary" block :disabled="!selectedCategoryObject" @click="openCategoryModal({ parent_id: selectedCategoryObject?.id || null })">افزودن زیرشاخه</AppButton>
       <AppButton variant="danger" block :disabled="!selectedCategoryObject" @click="showDeleteCategoryModal = true">حذف دسته</AppButton>
-    </Teleport>
+    </AppRouteHeader>
 
     <div class="grid items-start gap-4 xl:grid-cols-[230px_minmax(0,1fr)]">
       <ProductCatalogSidebar :category-tree="categoryTree" :selected-category-id="selectedCategoryId"
@@ -45,6 +45,7 @@
 </template>
 
 <script setup>
+import AppRouteHeader from '../ui/AppRouteHeader.vue';
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useToast } from 'vue-toastification';

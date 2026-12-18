@@ -17,7 +17,6 @@ const routes = [
     meta: {
       requiresAuth: true,
       title: 'خانه',
-      subtitle: 'نمای کلی فعالیت مجموعه و دسترسی سریع به بخش‌های اصلی'
     }
   },
   {
@@ -27,7 +26,6 @@ const routes = [
     meta: {
       requiresAuth: true,
       title: 'حساب‌های قدیمی',
-      subtitle: 'فاکتورهای مستقل ثبت‌شده در نسخه قبلی سیستم'
     }
   },
   {
@@ -37,7 +35,6 @@ const routes = [
     meta: {
       requiresAuth: true,
       title: 'جزئیات مشتری',
-      subtitle: 'اطلاعات مشتری و سابقه لیست‌ها و حساب‌های مرتبط'
     },
     props: true
   },
@@ -48,7 +45,6 @@ const routes = [
     meta: {
       requiresAuth: true,
       title: 'مشتریان',
-      subtitle: 'فهرست، جست‌وجو و مدیریت اطلاعات مشتریان'
     }
   },
   {
@@ -58,7 +54,6 @@ const routes = [
     meta: {
       requiresAuth: true,
       title: 'محصولات',
-      subtitle: 'نام، دسته‌بندی و قیمت روزانه محصولات'
     }
   },
   {
@@ -68,7 +63,6 @@ const routes = [
     meta: {
       requiresAuth: true,
       title: 'مدیریت محصولات',
-      subtitle: 'افزودن و ویرایش محصول، دسته‌بندی، زیرشاخه و نسخه‌های قیمت'
     }
   },
   {
@@ -78,20 +72,19 @@ const routes = [
     meta: {
       requiresAuth: true,
       title: 'پروفایل من',
-      subtitle: 'مدیریت مشخصات، رمز عبور و مشاهده عملکرد شخصی'
     }
   },
   {
     path: '/damaged-assets',
     name: 'DamagedAssets',
     component: () => import('./components/damaged-assets/DamagedAssetsRoute.vue'),
-    meta: { requiresAuth: true, roles: ['MANAGER', 'ADMIN'], title: 'اموال خسارتی', subtitle: 'پیگیری خسارت، تعمیر و بدهی تعمیرکننده‌ها' }
+    meta: { requiresAuth: true, roles: ['MANAGER', 'ADMIN'], title: 'اموال خسارتی' }
   },
   {
     path: '/damaged-assets/repairers',
     name: 'Repairers',
     component: () => import('./components/damaged-assets/RepairersRoute.vue'),
-    meta: { requiresAuth: true, roles: ['MANAGER', 'ADMIN'], title: 'تعمیرکننده‌ها و پرداخت‌ها', subtitle: 'مدیریت مراکز خدمات، بدهی‌ها و پرداخت‌ها' }
+    meta: { requiresAuth: true, roles: ['MANAGER', 'ADMIN'], title: 'تعمیرکننده‌ها و پرداخت‌ها' }
   },
   {
     path: '/lists',
@@ -100,7 +93,6 @@ const routes = [
     meta: {
       requiresAuth: true,
       title: ' لیست‌ها',
-      subtitle: 'پیگیری یکپارچه پیش‌نویس، تحویل، برگشت، فاکتور و تسویه'
     }
   },
   {
@@ -110,7 +102,6 @@ const routes = [
     meta: {
       requiresAuth: true,
       title: 'ایجاد و ویرایش لیست',
-      subtitle: 'مشخصات مشتری، زمان تحویل و اقلام به‌صورت خودکار ذخیره می‌شوند'
     }
   },
   {
@@ -120,7 +111,6 @@ const routes = [
     meta: {
       requiresAuth: true,
       title: 'جزئیات لیست',
-      subtitle: 'مدیریت اقلام، برگشت، فاکتور، ارسال و وضعیت تسویه'
     }
   },
   {
@@ -131,7 +121,6 @@ const routes = [
       requiresAuth: true,
       roles: ['MANAGER'],
       title: 'ادمین‌ها',
-      subtitle: 'مدیریت حساب‌های ادمین و وضعیت دسترسی آن‌ها'
     }
   },
   {
@@ -142,7 +131,6 @@ const routes = [
       requiresAuth: true,
       roles: ['MANAGER'],
       title: 'تنظیمات',
-      subtitle: 'ساعت مرزی محاسبه روز و تنظیمات عمومی مجموعه'
     }
   },
   {

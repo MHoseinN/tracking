@@ -1,13 +1,13 @@
 <template>
   <div ref="tableRef" class="space-y-5">
-    <Teleport to="#app-shell-actions">
+    <AppRouteHeader>
       <AppButton variant="primary" block @click="createOpen = true">ثبت پرونده</AppButton>
       <AppButton variant="secondary" block @click="router.push('/damaged-assets/repairers')">تعمیرکننده‌ها و پرداخت‌ها</AppButton>
-    </Teleport>
+    </AppRouteHeader>
 
     <AppTablePanel>
       <template #filters>
-        <AppFilterBar :expanded="filtersExpanded" collapsible columns-class="grid-cols-1"
+        <AppFilterBar :expanded="filtersExpanded" collapsible columns-class="md:grid-cols-3"
           advanced-columns-class="md:grid-cols-2 xl:grid-cols-4" @update:expanded="filtersExpanded = $event">
           <label class="app-filter-field"><span class="app-filter-label">جست‌وجو</span>
             <input v-model.trim="search" type="search" class="app-filter-control"
@@ -149,6 +149,7 @@
 </template>
 
 <script setup>
+import AppRouteHeader from '../ui/AppRouteHeader.vue';
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useToast } from 'vue-toastification';
