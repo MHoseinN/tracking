@@ -1,7 +1,7 @@
 <template>
   <div class="global-search-trigger">
     <input v-model.trim="query" type="search" aria-label="جست‌وجوی سراسری"
-      placeholder="هر چی خواستی اینجا هست..." title="میانبر: Ctrl + K"
+      placeholder="تو فقط جوووون بخواه" title="میانبر: Ctrl + K"
       @focus="openSearch" @click="openSearch" />
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
       <circle cx="10.8" cy="10.8" r="6.8" stroke-width="2" />
