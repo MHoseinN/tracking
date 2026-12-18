@@ -70,6 +70,7 @@ const menuOpen = ref(false);
 
 const primaryNavigation = [
   { label: 'خانه', to: '/home' },
+  { label: 'آمار', to: '/statistics' },
   { label: 'لیست‌ها', to: '/lists' },
   { label: 'مشتریان', to: '/users' },
   { label: 'محصولات', to: '/products' }

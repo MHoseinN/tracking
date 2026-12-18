@@ -54,8 +54,6 @@ function createReportService(db) {
     `).all().map((invoice) => ({ ...invoice, period: persianPeriod(invoice.report_at) }))
       .filter((invoice) => invoice.period);
 
-    const availableYears = [...new Set(invoiceRows.map((invoice) => invoice.period.year))]
-      .sort((left, right) => right - left);
     const scopedInvoices = requestedYear === null
       ? invoiceRows
       : invoiceRows.filter((invoice) => invoice.period.year === requestedYear);
@@ -69,6 +67,10 @@ function createReportService(db) {
       WHERE archived_at IS NULL
     `).all().map((list) => ({ ...list, period: persianPeriod(list.report_at) }))
       .filter((list) => list.period);
+    const availableYears = [...new Set([
+      ...invoiceRows.map((invoice) => invoice.period.year),
+      ...listRows.map((list) => list.period.year)
+    ])].sort((left, right) => right - left);
     const scopedLists = requestedYear === null
       ? listRows
       : listRows.filter((list) => list.period.year === requestedYear);
@@ -102,10 +104,22 @@ function createReportService(db) {
       const current = groupedPeriods.get(key) || {
         period: key,
         invoice_count: 0,
+        list_count: 0,
         total_invoiced_toman: 0
       };
       current.invoice_count += 1;
       current.total_invoiced_toman += Number(invoice.final_amount_toman) || 0;
+      groupedPeriods.set(key, current);
+    });
+    scopedLists.forEach((list) => {
+      const key = requestedYear === null ? list.period.yearKey : list.period.monthKey;
+      const current = groupedPeriods.get(key) || {
+        period: key,
+        invoice_count: 0,
+        list_count: 0,
+        total_invoiced_toman: 0
+      };
+      current.list_count += 1;
       groupedPeriods.set(key, current);
     });
 

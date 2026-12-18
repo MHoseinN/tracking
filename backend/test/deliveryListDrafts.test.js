@@ -1283,6 +1283,8 @@ test('builds reports from workflow lists, issued invoices and active payments', 
     assert.deepEqual(allYears.available_years, [reportYear]);
     assert.equal(selectedYear.period_rows.length, 1);
     assert.equal(selectedYear.period_rows[0].invoice_count, 2);
+    assert.equal(selectedYear.period_rows[0].list_count, 2);
+    assert.equal(selectedYear.period_rows[0].total_invoiced_toman, 3500000);
   } finally {
     db.close();
   }

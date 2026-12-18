@@ -20,6 +20,12 @@ const routes = [
     }
   },
   {
+    path: '/statistics',
+    name: 'Statistics',
+    component: () => import('./components/dashboard/StatisticsRoute.vue'),
+    meta: { requiresAuth: true, title: 'آمار' }
+  },
+  {
     path: '/accounts',
     name: 'Accounts',
     component: () => import('./components/dashboard/AccountsRoute.vue'),

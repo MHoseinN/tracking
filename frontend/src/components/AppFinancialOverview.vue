@@ -343,12 +343,13 @@ const ringStyle = computed(() => ({
 
 .financial-overview__bottom {
   display: grid;
-  grid-template-columns:1fr 1fr 2fr;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 1rem;
 }
 
 .financial-overview__status {
   display: flex;
+  grid-column: span 2;
   min-height: 9rem;
   flex-direction: column;
   justify-content: center;
@@ -453,11 +454,11 @@ const ringStyle = computed(() => ({
 
 @media(max-width:1279px) {
   .financial-overview__bottom {
-    grid-template-columns: repeat(3, minmax(0, 1fr))
+    grid-template-columns: repeat(4, minmax(0, 1fr))
   }
 
   .financial-overview__status {
-    grid-column: 1/-1
+    grid-column: span 2
   }
 
   .financial-overview__top {
