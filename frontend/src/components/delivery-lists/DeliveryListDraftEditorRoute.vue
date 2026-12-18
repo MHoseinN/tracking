@@ -54,20 +54,17 @@
                 :aria-selected="customerActiveIndex === customerIndex" @mouseenter="customerActiveIndex = customerIndex"
                 @mousedown.prevent="selectCustomer(customerOption)">
                 <span class="draft-customer-result__identity">
-                  <strong>{{ customerOption.name }}</strong>
-                  <small>
-                    <template v-if="isExactPhoneMatch(customerOption)">تطبیق دقیق شماره تماس</template>
-                    <template v-else-if="customerOption.referrer">معرف: {{ customerOption.referrer }}</template>
-                    <template v-else>{{ customerOption.open_list_count || 0 }} لیست باز</template>
+                  <span class="draft-customer-result__name">
+                    <strong>{{ customerOption.name }}</strong>
+                    <small v-if="customerOption.referrer">معرف: {{ customerOption.referrer }}</small>
+                  </span>
+                  <small v-if="Number(customerOption.balance_toman) > 0" class="draft-customer-result__debt">
+                    بدهی: {{ formatCurrency(customerOption.balance_toman) }}
                   </small>
+                  <small v-else-if="isExactPhoneMatch(customerOption)">تطبیق دقیق شماره تماس</small>
                 </span>
                 <span class="draft-customer-result__meta">
                   <small class="draft-customer-result__phone">{{ customerOption.phone || 'بدون شماره تماس' }}</small>
-                  <strong :class="Number(customerOption.balance_toman) > 0 ? 'text-rose-700' : 'text-emerald-700'">
-                    {{ Number(customerOption.balance_toman) > 0
-                      ? `بدهی ${formatCurrency(customerOption.balance_toman)}`
-                      : 'بدون بدهی' }}
-                  </strong>
                 </span>
               </button>
               <div v-if="!filteredCustomers.length" class="draft-customer-results__empty">
@@ -105,28 +102,16 @@
           </label>
         </div>
 
-        <section v-if="form.customerId" class="draft-customer-account-card"
-          :class="Number(selectedCustomerSummary.balance_toman) > 0
-            ? 'draft-customer-account-card--debt' : 'draft-customer-account-card--clear'">
+        <section v-if="form.customerId" class="draft-customer-account-card" aria-label="اطلاعات مشتری انتخاب‌شده">
           <div class="draft-customer-account-card__identity">
-            <span>وضعیت مالی مشتری</span>
-            <strong>{{ selectedCustomer?.name || form.customerName }}</strong>
-            <small>{{ selectedCustomer?.phone || 'شماره تماس ثبت نشده' }}</small>
-          </div>
-          <div v-if="customerFinancialLoading" class="draft-customer-account-card__loading">در حال بررسی حساب...</div>
-          <div v-else class="draft-customer-account-card__stats">
-            <span>
-              <small>بدهی قبلی</small>
-              <strong>{{ formatCurrency(selectedCustomerSummary.balance_toman) }}</strong>
-            </span>
-            <span>
-              <small>اعتبار</small>
-              <strong>{{ formatCurrency(selectedCustomerSummary.credit_toman) }}</strong>
-            </span>
-            <span>
-              <small>لیست باز</small>
-              <strong>{{ formatNumber(selectedCustomerSummary.open_list_count) }}</strong>
-            </span>
+            <div class="draft-customer-account-card__name">
+              <strong>{{ selectedCustomer?.name || form.customerName }}</strong>
+              <small v-if="selectedCustomer?.referrer">معرف: {{ selectedCustomer.referrer }}</small>
+            </div>
+            <small v-if="customerFinancialLoading">در حال بررسی حساب...</small>
+            <small v-else-if="Number(selectedCustomerSummary.balance_toman) > 0" class="draft-customer-account-card__debt">
+              بدهی قبلی: {{ formatCurrency(selectedCustomerSummary.balance_toman) }}
+            </small>
           </div>
           <div class="draft-customer-account-card__actions">
             <button type="button" @click="openCustomerProfile">مشاهده حساب</button>
@@ -1671,6 +1656,7 @@ function formatSavedTime(value) {
   gap: .15rem;
   text-align: right;
 }
+.draft-customer-result__name { display: flex; min-width: 0; flex-wrap: wrap; align-items: baseline; gap: .15rem .5rem; }
 
 .draft-customer-result__identity strong {
   overflow: hidden;
@@ -1688,6 +1674,8 @@ function formatSavedTime(value) {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.draft-customer-result__name small { color: #94a3b8; font-weight: 600; }
+.draft-customer-result__identity .draft-customer-result__debt { color: #be123c; }
 
 .draft-customer-result__phone {
   flex: 0 0 auto;
@@ -1704,11 +1692,6 @@ function formatSavedTime(value) {
   text-align: left;
 }
 
-.draft-customer-result__meta strong {
-  font-size: .65rem;
-  white-space: nowrap;
-}
-
 .draft-customer-results__empty {
   padding: 1rem;
   color: #94a3b8;
@@ -1721,94 +1704,59 @@ function formatSavedTime(value) {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  padding: .85rem 1.25rem;
+  gap: .5rem 1rem;
+  padding: .55rem 1rem;
   border-bottom: 1px solid #ebe4d7;
-  background: #f8fafc;
-}
-
-.draft-customer-account-card--debt {
-  background: #fff1f2;
-  box-shadow: inset -4px 0 0 #e11d48;
-}
-
-.draft-customer-account-card--clear {
-  background: #ecfdf5;
-  box-shadow: inset -4px 0 0 #059669;
+  background: #fffdf8;
 }
 
 .draft-customer-account-card__identity {
   display: grid;
-  min-width: 10rem;
-  gap: .15rem;
+  min-width: 0;
+  gap: .1rem;
 }
 
-.draft-customer-account-card__identity span,
-.draft-customer-account-card__stats small {
-  color: #64748b;
-  font-size: .68rem;
-  font-weight: 700;
+.draft-customer-account-card__name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .2rem .65rem;
 }
 
 .draft-customer-account-card__identity strong {
   color: #0f172a;
-  font-size: .88rem;
+  font-size: .9rem;
+  font-weight: 900;
 }
 
 .draft-customer-account-card__identity small {
-  color: #64748b;
-  direction: ltr;
-  font-size: .7rem;
-  text-align: right;
+  color: #94a3b8;
+  font-size: .69rem;
+  font-weight: 600;
 }
 
-.draft-customer-account-card__stats {
-  display: flex;
-  flex: 1 1 18rem;
-  align-items: center;
-  justify-content: center;
-  gap: .65rem;
-}
-
-.draft-customer-account-card__stats>span {
-  display: grid;
-  min-width: 7rem;
-  gap: .2rem;
-  border: 1px solid rgb(148 163 184 / 35%);
-  border-radius: .6rem;
-  background: rgb(255 255 255 / 75%);
-  padding: .45rem .65rem;
-  text-align: center;
-}
-
-.draft-customer-account-card__stats strong {
-  color: #0f172a;
-  font-size: .76rem;
-}
-
-.draft-customer-account-card__loading {
-  flex: 1 1 auto;
-  color: #0f766e;
-  font-size: .75rem;
-  font-weight: 800;
-  text-align: center;
+.draft-customer-account-card__identity .draft-customer-account-card__debt {
+  color: #be123c;
+  font-weight: 700;
 }
 
 .draft-customer-account-card__actions {
   display: flex;
-  gap: .5rem;
+  flex-wrap: wrap;
+  gap: .3rem;
 }
 
 .draft-customer-account-card__actions button {
-  min-height: 2.15rem;
-  border: 1px solid #b8c7c2;
-  border-radius: .55rem;
-  background: #fff;
-  padding: 0 .7rem;
+  min-height: 1.9rem;
+  border: 1px solid transparent;
+  border-radius: .45rem;
+  background: transparent;
+  padding: 0 .45rem;
   color: #0f5f4c;
   font-size: .68rem;
   font-weight: 800;
 }
+.draft-customer-account-card__actions button:hover { border-color: #b8c7c2; background: #fff; }
 
 .draft-night-before {
   grid-column: span 4;

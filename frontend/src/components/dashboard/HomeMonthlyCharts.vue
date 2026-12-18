@@ -1,29 +1,5 @@
 <template>
-  <div class="statistics-page">
-    <AppRouteHeader>
-      <label class="app-filter-field statistics-page__year">
-        <span class="app-filter-label">سال آماری</span>
-        <CustomSelect v-model="selectedYear" :options="yearOptions" trigger-class="app-filter-control" />
-      </label>
-    </AppRouteHeader>
-
-    <AppContentState v-if="loading" loading message="در حال دریافت آمار..."
-      surface-class="border-0 bg-transparent py-24 shadow-none" />
-    <template v-else>
-      <p v-if="errorMessage" class="statistics-page__error" role="alert">{{ errorMessage }}</p>
-
-      <section class="statistics-page__totals" aria-label="خلاصه سال">
-        <article class="statistics-page__total">
-          <span>لیست‌های ثبت‌شده</span><strong>{{ formatNumber(summary.list_count) }}</strong>
-        </article>
-        <article class="statistics-page__total">
-          <span>فاکتورهای صادرشده</span><strong>{{ formatNumber(summary.invoice_count) }}</strong>
-        </article>
-        <article class="statistics-page__total statistics-page__total--money">
-          <span>مبلغ کل فاکتورها</span><strong>{{ formatMoney(summary.total_invoiced_toman) }}</strong>
-        </article>
-      </section>
-
+  <section class="statistics-page" aria-label="نمودارهای ماهانه">
       <div class="statistics-page__charts">
         <section class="statistics-chart" aria-label="تعداد ماهانه لیست‌ها و فاکتورها">
           <div class="statistics-chart__heading">
@@ -71,37 +47,23 @@
           </div>
         </section>
       </div>
-    </template>
-  </div>
+  </section>
 </template>
 
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue';
-import AppContentState from '../AppContentState.vue';
-import CustomSelect from '../CustomSelect.vue';
-import AppRouteHeader from '../ui/AppRouteHeader.vue';
-import { reportService } from '../../modules/reports/api/report.service';
-import { getApiErrorMessage } from '../../utils/apiError';
-import { formatYear, PERSIAN_MONTHS } from '../../utils/dateConverter';
+import { computed, ref, watch } from 'vue';
+import { PERSIAN_MONTHS } from '../../utils/dateConverter';
 
-const currentYear = new Intl.DateTimeFormat('en-u-ca-persian', { year: 'numeric', timeZone: 'Asia/Tehran' })
-  .formatToParts(new Date()).find((part) => part.type === 'year')?.value || '';
-const selectedYear = ref(currentYear);
-const selectedMonth = ref(1);
-const loading = ref(true);
-const errorMessage = ref('');
-const report = ref({ summary: {}, period_rows: [], available_years: [] });
-const summary = computed(() => report.value.summary || {});
-const yearOptions = computed(() => {
-  const years = new Set([selectedYear.value, ...(report.value.available_years || []).map(String)]);
-  return [...years].filter(Boolean).sort((a, b) => Number(b) - Number(a))
-    .map((year) => ({ label: `سال ${formatYear(year)}`, value: year }));
+const props = defineProps({
+  year: { type: String, required: true },
+  periodRows: { type: Array, default: () => [] }
 });
+const selectedMonth = ref(1);
 const monthlyRows = computed(() => {
-  const byPeriod = new Map((report.value.period_rows || []).map((row) => [row.period, row]));
+  const byPeriod = new Map(props.periodRows.map((row) => [row.period, row]));
   return PERSIAN_MONTHS.map((label, index) => {
     const month = index + 1;
-    const period = `${selectedYear.value}-${String(month).padStart(2, '0')}`;
+    const period = `${props.year}-${String(month).padStart(2, '0')}`;
     const row = byPeriod.get(period) || {};
     return {
       period, month, label,
@@ -118,27 +80,11 @@ const selectedRow = computed(() => monthlyRows.value[selectedMonth.value - 1] ||
 function formatNumber(value) { return Math.round(Number(value) || 0).toLocaleString('fa-IR'); }
 function formatMoney(value) { return `${formatNumber(value)} تومان`; }
 function barHeight(value, max) { return value > 0 ? `${Math.max(3, (value / max) * 100)}%` : '0%'; }
-async function loadReport() {
-  loading.value = true;
-  errorMessage.value = '';
-  try { report.value = (await reportService.getOverview({ persian_year: selectedYear.value })).data; }
-  catch (error) { errorMessage.value = getApiErrorMessage(error, 'دریافت آمار با خطا مواجه شد'); }
-  finally { loading.value = false; }
-}
-onMounted(loadReport);
-watch(selectedYear, () => { selectedMonth.value = 1; loadReport(); });
+watch(() => props.year, () => { selectedMonth.value = 1; });
 </script>
 
 <style scoped>
 .statistics-page { display: grid; gap: 1.25rem; }
-.statistics-page__year { width: min(15rem, 100%); }
-.statistics-page__error { border: 1px solid #fecdd3; border-radius: .65rem; background: #fff1f2; padding: 1rem; color: #be123c; }
-.statistics-page__totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
-.statistics-page__total { display: flex; min-width: 0; min-height: 7rem; flex-direction: column; justify-content: center; gap: .55rem; border: 1px solid #dfe6e3; border-radius: .85rem; background: white; padding: 1.15rem; box-shadow: 0 5px 16px rgb(15 23 42 / .055); }
-.statistics-page__total span { color: #64748b; font-size: .82rem; font-weight: 700; }
-.statistics-page__total strong { color: #064e3b; font-size: clamp(1.3rem, 2vw, 1.85rem); font-weight: 900; overflow-wrap: anywhere; }
-.statistics-page__total--money { background: linear-gradient(135deg, #11816e, #00614e); }
-.statistics-page__total--money span, .statistics-page__total--money strong { color: white; }
 .statistics-page__charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
 .statistics-chart { min-width: 0; overflow: hidden; border: 1px solid #dfe6e3; border-radius: .85rem; background: white; box-shadow: 0 5px 16px rgb(15 23 42 / .055); }
 .statistics-chart__heading { display: flex; min-height: 6rem; align-items: center; justify-content: space-between; gap: .75rem; padding: 1.15rem 1.25rem; }
@@ -165,5 +111,5 @@ watch(selectedYear, () => { selectedMonth.value = 1; loadReport(); });
 .statistics-chart__detail strong { color: #064e3b; }
 .statistics-chart__detail--money span { color: #047857; font-size: .9rem; font-weight: 900; }
 @media (max-width: 1250px) { .statistics-page__charts { grid-template-columns: 1fr; } }
-@media (max-width: 700px) { .statistics-page__totals { grid-template-columns: 1fr 1fr; } .statistics-page__total--money { grid-column: 1 / -1; } .statistics-chart__plot { grid-template-columns: repeat(6, minmax(0, 1fr)); row-gap: 1rem; background: none; } .statistics-chart__bars { height: 7rem; } .statistics-chart__month { border-bottom: 1px solid #e8eee9; } .statistics-chart__month-name { font-size: .7rem; } }
+@media (max-width: 700px) { .statistics-chart__plot { grid-template-columns: repeat(6, minmax(0, 1fr)); row-gap: 1rem; background: none; } .statistics-chart__bars { height: 7rem; } .statistics-chart__month { border-bottom: 1px solid #e8eee9; } .statistics-chart__month-name { font-size: .7rem; } }
 </style>

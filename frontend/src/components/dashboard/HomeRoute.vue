@@ -20,6 +20,16 @@
         danger-percent-label="در انتظار" :items="homeOverviewItems" status-title="وضعیت وصول درآمد"
         :status-items="settlementStatusItems" />
 
+      <HomeMonthlyCharts :year="selectedYear" :period-rows="report.period_rows || []" />
+
+      <section class="grid gap-4 md:grid-cols-3">
+        <AppStatCard label="تعداد مشتریان" :value="formatNumber(dashboard.customer_count)" value-class="text-sky-600" />
+        <AppStatCard label="تعداد محصولات" :value="formatNumber(dashboard.product_count)"
+          value-class="text-amber-600" />
+        <AppStatCard label="تعداد دسته‌بندی‌ها" :value="formatNumber(dashboard.category_count)"
+          value-class="text-indigo-600" />
+      </section>
+
       <section class="grid gap-6 2xl:grid-cols-2">
         <AppTablePanel>
           <template #header>
@@ -100,13 +110,6 @@
         </AppTablePanel>
       </section>
 
-      <section class="grid gap-4 md:grid-cols-3">
-        <AppStatCard label="تعداد مشتریان" :value="formatNumber(dashboard.customer_count)" value-class="text-sky-600" />
-        <AppStatCard label="تعداد محصولات" :value="formatNumber(dashboard.product_count)"
-          value-class="text-amber-600" />
-        <AppStatCard label="تعداد دسته‌بندی‌ها" :value="formatNumber(dashboard.category_count)"
-          value-class="text-indigo-600" />
-      </section>
     </template>
   </div>
 
@@ -118,6 +121,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import AppContentState from '../AppContentState.vue';
 import AppFinancialOverview from '../AppFinancialOverview.vue';
+import HomeMonthlyCharts from './HomeMonthlyCharts.vue';
 import AppStatCard from '../AppStatCard.vue';
 import CustomSelect from '../CustomSelect.vue';
 import AppButton from '../ui/AppButton.vue';
@@ -144,8 +148,8 @@ const bestCustomer = computed(() => report.value.top_customers?.[0] || null);
 const yearOptions = computed(() => {
   const years = new Set((report.value.available_years || []).map(String));
   years.add(String(selectedYear.value));
-  return [{ label: 'همه سال‌ها', value: 'all' }, ...[...years].sort((a, b) => Number(b) - Number(a))
-    .map((year) => ({ label: `سال ${formatYear(year)}`, value: year }))];
+  return [...years].sort((a, b) => Number(b) - Number(a))
+    .map((year) => ({ label: `سال ${formatYear(year)}`, value: year }));
 });
 const openListCount = computed(() => Number(report.value.operational?.list_status?.REMAINING || 0)
   + Number(report.value.operational?.list_status?.NEEDS_FOLLOW_UP || 0));
@@ -169,8 +173,7 @@ onMounted(async () => {
 async function loadDashboard() {
   loading.value = true; errorMessage.value = '';
   try {
-    const params = selectedYear.value === 'all' ? {} : { persian_year: selectedYear.value };
-    report.value = (await reportService.getOverview(params)).data;
+    report.value = (await reportService.getOverview({ persian_year: selectedYear.value })).data;
   }
   catch (error) { errorMessage.value = getApiErrorMessage(error, 'دریافت اطلاعات داشبورد با خطا مواجه شد'); }
   finally { loading.value = false; }
@@ -178,7 +181,7 @@ async function loadDashboard() {
 function currentPersianYear() {
   const part = new Intl.DateTimeFormat('en-u-ca-persian', { year: 'numeric', timeZone: 'Asia/Tehran' })
     .formatToParts(new Date()).find((entry) => entry.type === 'year');
-  return part?.value || 'all';
+  return part?.value || String(new Date().getFullYear() - 621);
 }
 function hasInvoice(list) { return ['PARTIALLY_ISSUED', 'ISSUED'].includes(list.invoice_status); }
 function displayListNumber(list) { return list.list_number || (list.status === 'DRAFT' ? `پیش‌نویس ${formatNumber(list.id)}` : `سابقه ${formatNumber(list.id)}`); }
