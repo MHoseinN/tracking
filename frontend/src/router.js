@@ -20,15 +20,6 @@ const routes = [
     }
   },
   {
-    path: '/accounts',
-    name: 'Accounts',
-    component: () => import('./components/dashboard/AccountsRoute.vue'),
-    meta: {
-      requiresAuth: true,
-      title: 'حساب‌های قدیمی',
-    }
-  },
-  {
     path: '/customer/:id',
     name: 'CustomerDetail',
     component: () => import('./components/customers/CustomerDetailRoute.vue'),

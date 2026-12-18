@@ -8,18 +8,15 @@
 
     <AppTablePanel>
       <template #filters>
-        <AppFilterBar :expanded="filtersExpanded" collapsible columns-class="md:grid-cols-3"
-          advanced-columns-class="md:grid-cols-2" @update:expanded="filtersExpanded = $event">
+        <AppFilterBar columns-class="sm:grid-cols-2 md:grid-cols-4">
           <label class="app-filter-field"><span class="app-filter-label">جست‌وجوی مشتری</span>
             <input v-model.trim="searchQuery" class="app-filter-control" type="search" placeholder="نام مشتری یا شماره تماس" /></label>
-          <template #advanced>
-            <label class="app-filter-field"><span class="app-filter-label">وضعیت مشتری</span>
-              <CustomSelect v-model="statusFilter" :options="accountStatusFilterOptions" trigger-class="app-filter-control" /></label>
-            <label class="app-filter-field"><span class="app-filter-label">وضعیت مالی</span>
-              <CustomSelect v-model="financialFilter" :options="financialFilterOptions" trigger-class="app-filter-control" /></label>
-            <label class="app-filter-field"><span class="app-filter-label">وضعیت شماره تماس</span>
-              <CustomSelect v-model="phoneFilter" :options="phoneFilterOptions" trigger-class="app-filter-control" /></label>
-          </template>
+          <label class="app-filter-field"><span class="app-filter-label">وضعیت مشتری</span>
+            <CustomSelect v-model="statusFilter" :options="accountStatusFilterOptions" trigger-class="app-filter-control" /></label>
+          <label class="app-filter-field"><span class="app-filter-label">وضعیت مالی</span>
+            <CustomSelect v-model="financialFilter" :options="financialFilterOptions" trigger-class="app-filter-control" /></label>
+          <label class="app-filter-field"><span class="app-filter-label">وضعیت شماره تماس</span>
+            <CustomSelect v-model="phoneFilter" :options="phoneFilterOptions" trigger-class="app-filter-control" /></label>
           <template #actions><AppButton variant="secondary" @click="clearFilters">پاک‌کردن فیلترها</AppButton></template>
         </AppFilterBar>
       </template>
@@ -120,7 +117,6 @@ const loading = ref(false);
 const errorMessage = ref('');
 const tableSectionRef = ref(null);
 const searchQuery = ref('');
-const filtersExpanded = ref(false);
 const statusFilter = ref('all');
 const financialFilter = ref('all');
 const phoneFilter = ref('all');

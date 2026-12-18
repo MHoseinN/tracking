@@ -1,8 +1,13 @@
 <template>
-  <button type="button" class="global-search-trigger" @click="openSearch">
-    <span class="global-search-trigger__label" title="Ctrl + K">جستجوی سراسری</span>
-    <span class="global-search-trigger__compact" aria-hidden="true">جستجو</span>
-  </button>
+  <div class="global-search-trigger">
+    <input v-model.trim="query" type="search" aria-label="جست‌وجوی سراسری"
+      placeholder="هر چی خواستی اینجا هست..." title="میانبر: Ctrl + K"
+      @focus="openSearch" @click="openSearch" />
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+      <circle cx="10.8" cy="10.8" r="6.8" stroke-width="2" />
+      <path d="m16 16 4.5 4.5" stroke-linecap="round" stroke-width="2" />
+    </svg>
+  </div>
 
   <Teleport to="body">
     <div v-if="showResults" class="global-search-backdrop" @mousedown.self="closeResults">
@@ -127,38 +132,45 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleShortcut));
 </script>
 
 <style scoped>
-.global-search-trigger__compact { display: none; }
 .global-search-trigger {
-  display: flex;
-  width: 100%;
-  height: 3rem;
-  align-items: center;
-  justify-content: center;
-  gap: .55rem;
+  position: relative;
+  width: clamp(10rem, 16vw, 15rem);
+  height: 2.75rem;
   border-radius: .65rem;
   border: 1px solid #d8c59f;
-  background: #f3ead7;
-  padding: 0 .75rem;
-  color: #185844;
+  background: #fffdf8;
+  transition: border-color .2s, box-shadow .2s;
+}
+
+.global-search-trigger:hover { border-color: #8eb7a8; }
+.global-search-trigger:focus-within { border-color: #75d7b4; box-shadow: 0 0 0 3px rgb(117 215 180 / .18); }
+.global-search-trigger input {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  padding: 0 .8rem 0 2.5rem;
+  color: #173f34;
+  direction: rtl;
   font-size: .78rem;
-  font-weight: 800;
-  box-shadow: 0 8px 20px rgb(89 72 38 / .1);
-  transition: .2s;
+  font-weight: 700;
+  outline: 0;
 }
-
-.global-search-trigger:hover {
-  border-color: #c8ae78;
-  background: #eadcbc;
+.global-search-trigger input::placeholder { color: #6b837a; opacity: 1; }
+.global-search-trigger input::-webkit-search-cancel-button { display: none; }
+.global-search-trigger > svg {
+  position: absolute;
+  top: 50%;
+  left: .7rem;
+  width: 1.15rem;
+  height: 1.15rem;
+  color: #0f766e;
+  pointer-events: none;
+  transform: translateY(-50%);
 }
-
-.global-search-trigger kbd {
-  margin-right: auto;
-  border-radius: .35rem;
-  background: rgb(255 255 255 / .62);
-  padding: .2rem .4rem;
-  font-size: .65rem;
-  direction: ltr;
-}
+@media (max-width: 640px) { .global-search-trigger { width: min(9.5rem, 40vw); } .global-search-trigger input { font-size: .7rem; } }
 
 .global-search-backdrop {
   position: fixed;

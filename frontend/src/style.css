@@ -403,19 +403,16 @@ body {
 }
 
 .top-nav__brand {
-  gap: .55rem;
-  padding-inline: .25rem;
-  font-size: 1rem;
+  padding: .15rem;
 }
 
-.top-nav__brand-mark {
-  display: grid;
-  width: 2.5rem;
-  height: 2.5rem;
-  place-items: center;
-  border-radius: .6rem;
-  background: #0f766e;
-  font-size: 1.3rem;
+.top-nav__brand-image {
+  display: block;
+  width: 3rem;
+  height: 3rem;
+  border-radius: .55rem;
+  background: #fff;
+  object-fit: contain;
 }
 
 .top-nav__links,
@@ -426,14 +423,18 @@ body {
 }
 
 .top-nav__tools { margin-inline-start: auto; }
+.top-nav__services { position: relative; flex: none; margin-inline-start: -.65rem; }
 .top-nav__link:hover,
 .top-nav__menu-trigger:hover,
 .top-nav__account:hover { background: rgb(255 255 255 / .12); }
 .top-nav__link--active { background: #0f766e; }
-.top-nav__menu-trigger { gap: .4rem; }
+.top-nav__menu-trigger { gap: .4rem; transition: background .18s ease, color .18s ease; }
+.top-nav__services:hover .top-nav__menu-trigger,
+.top-nav__menu-trigger[aria-expanded="true"] { background: #0f766e; }
 .top-nav__menu-icon { width: 1.2rem; height: 1.2rem; }
-.top-nav__account { max-width: 11rem; overflow: hidden; text-overflow: ellipsis; }
-.top-nav__search .global-search-trigger { min-height: 2.75rem; width: auto; }
+.top-nav__account { max-width: 10rem; gap: .45rem; overflow: hidden; text-overflow: ellipsis; font-size: .82rem; font-weight: 700; }
+.top-nav__account-icon { width: 1.05rem; height: 1.05rem; flex: none; }
+.top-nav__search .global-search-trigger { min-height: 2.75rem; }
 
 .top-nav__backdrop {
   position: fixed;
@@ -446,8 +447,8 @@ body {
 .top-nav__menu {
   position: absolute;
   z-index: 2;
-  top: calc(100% + .35rem);
-  left: .75rem;
+  top: 100%;
+  right: 0;
   display: grid;
   width: min(17rem, calc(100vw - 1.5rem));
   max-height: min(70vh, 30rem);
@@ -522,7 +523,8 @@ body {
 @media (max-width: 640px) {
   .top-nav__inner { gap: .3rem; padding-inline: .5rem; }
   .top-nav__brand { font-size: .8rem; }
-  .top-nav__brand-mark { width: 2rem; height: 2rem; }
+  .top-nav__brand-image { width: 2.3rem; height: 2.3rem; }
+  .top-nav__services { margin-inline-start: 0; }
   .top-nav__account { display: none; }
   .top-nav__search .global-search-trigger { font-size: .7rem; }
   .app-route-actions { flex-basis: 100%; justify-content: flex-start; }
@@ -531,8 +533,7 @@ body {
 
 @media (min-width: 1100px) and (pointer: fine) {
   .top-nav__link,
-  .top-nav__menu-trigger,
-  .top-nav__account { font-size: .95rem; }
+  .top-nav__menu-trigger { font-size: .95rem; }
 
   .app-shell__page-heading h1 { font-size: 1.5rem; }
   .app-filter-control { font-size: .95rem; }

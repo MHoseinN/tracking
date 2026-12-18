@@ -4,9 +4,8 @@
       <button v-if="menuOpen" class="top-nav__backdrop" type="button" aria-label="بستن فهرست" @click="menuOpen = false" />
 
       <div class="top-nav__inner">
-        <button class="top-nav__brand" type="button" @click="navigateTo('/home')">
-          <span class="top-nav__brand-mark" aria-hidden="true">ا</span>
-          <span>موسسه الهدی</span>
+        <button class="top-nav__brand" type="button" aria-label="خانه" @click="navigateTo('/home')">
+          <img class="top-nav__brand-image" src="/brand-logo.png" alt="لوگوی موسسه الهدی" />
         </button>
 
         <nav class="top-nav__links" aria-label="بخش‌های اصلی">
@@ -17,35 +16,42 @@
           </button>
         </nav>
 
-        <div class="top-nav__tools">
-          <div class="top-nav__search"><GlobalSearch /></div>
+        <div class="top-nav__services" @pointerenter="onServicesPointerEnter"
+          @pointerleave="onServicesPointerLeave" @focusout="onServicesFocusOut">
           <button type="button" class="top-nav__menu-trigger" :aria-expanded="menuOpen"
-            aria-controls="top-nav-menu" @click="menuOpen = !menuOpen">
+            aria-controls="top-nav-menu" aria-haspopup="menu" @click="menuOpen = true">
             <svg class="top-nav__menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
               stroke-width="2" stroke-linecap="round" aria-hidden="true">
               <path d="M4 6h16M4 12h16M4 18h16" />
             </svg>
-            <span>بیشتر</span>
+            <span>خدمات</span>
           </button>
+          <div v-if="menuOpen" id="top-nav-menu" class="top-nav__menu" role="menu" aria-label="خدمات">
+            <button v-for="item in primaryNavigation" :key="'mobile-' + item.to" type="button"
+              class="top-nav__menu-item top-nav__menu-item--mobile" role="menuitem"
+              :aria-current="isActive(item.to) ? 'page' : undefined" @click="navigateTo(item.to)">
+              {{ item.label }}
+            </button>
+            <button v-for="item in additionalNavigation" :key="item.to" type="button"
+              class="top-nav__menu-item" role="menuitem"
+              :aria-current="route.path === item.to ? 'page' : undefined" @click="navigateTo(item.to)">
+              {{ item.label }}
+            </button>
+            <button type="button" class="top-nav__menu-item top-nav__menu-item--logout" role="menuitem"
+              @click="handleLogout">خروج از حساب</button>
+          </div>
+        </div>
+
+        <div class="top-nav__tools">
+          <div class="top-nav__search"><GlobalSearch /></div>
           <button class="top-nav__account" type="button" @click="navigateTo('/profile')">
+            <svg class="top-nav__account-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+              <circle cx="12" cy="8" r="3.5" stroke-width="1.8" />
+              <path d="M5 20a7 7 0 0 1 14 0" stroke-linecap="round" stroke-width="1.8" />
+            </svg>
             {{ displayName }}
           </button>
         </div>
-      </div>
-
-      <div v-if="menuOpen" id="top-nav-menu" class="top-nav__menu" role="menu" aria-label="بخش‌های بیشتر">
-        <button v-for="item in primaryNavigation" :key="'mobile-' + item.to" type="button"
-          class="top-nav__menu-item top-nav__menu-item--mobile" role="menuitem"
-          :aria-current="isActive(item.to) ? 'page' : undefined" @click="navigateTo(item.to)">
-          {{ item.label }}
-        </button>
-        <button v-for="item in additionalNavigation" :key="item.to" type="button"
-          class="top-nav__menu-item" role="menuitem"
-          :aria-current="route.path === item.to ? 'page' : undefined" @click="navigateTo(item.to)">
-          {{ item.label }}
-        </button>
-        <button type="button" class="top-nav__menu-item top-nav__menu-item--logout" role="menuitem"
-          @click="handleLogout">خروج از حساب</button>
       </div>
     </header>
 
@@ -76,7 +82,6 @@ const primaryNavigation = [
 ];
 
 const additionalNavigation = computed(() => [
-  { label: 'حساب‌های قدیمی', to: '/accounts' },
   { label: 'اموال خسارتی', to: '/damaged-assets', roles: ['MANAGER', 'ADMIN'] },
   { label: 'تعمیرکننده‌ها', to: '/damaged-assets/repairers', roles: ['MANAGER', 'ADMIN'] },
   { label: 'مدیریت محصولات', to: '/products/manage' },
@@ -104,6 +109,18 @@ function handleLogout() {
   menuOpen.value = false;
   authStore.logout();
   router.replace({ name: 'Login' });
+}
+
+function onServicesPointerEnter(event) {
+  if (event.pointerType === 'mouse') menuOpen.value = true;
+}
+
+function onServicesPointerLeave(event) {
+  if (event.pointerType === 'mouse') menuOpen.value = false;
+}
+
+function onServicesFocusOut(event) {
+  if (!event.currentTarget.contains(event.relatedTarget)) menuOpen.value = false;
 }
 
 watch(() => route.fullPath, () => { menuOpen.value = false; });
