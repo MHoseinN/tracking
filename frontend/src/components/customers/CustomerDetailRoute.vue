@@ -10,7 +10,7 @@
     <CustomerSummaryPanel :customer="customer" :show-stats="view === 'stats'" :financial-status="financialStatus"
       :settled-amount="formatCurrency(summary.paid_total_toman)"
       :remaining-amount="formatCurrency(summary.balance_toman)"
-      :invoiced-amount="formatCurrency(summary.invoiced_total_toman)"
+      :payable-amount="formatCurrency(summary.payable_total_toman)"
       :invoice-count="formatNumber(summary.invoice_count)" :list-count="formatNumber(summary.list_count)"
       :settled-percent="customerSettledPercent" :remaining-percent="customerRemainingPercent" :open="isCustomerInfoOpen"
       :draft="customerProfileDraft" :notes="customerNotesDraft"
@@ -44,7 +44,7 @@
                 trigger-class="app-filter-control" />
             </label>
 
-            <label class="app-filter-field"><span class="app-filter-label">جست‌وجوی مبلغ فاکتور</span>
+            <label class="app-filter-field"><span class="app-filter-label">جست‌وجوی مبلغ لیست / فاکتور</span>
               <input v-model.trim="invoiceAmountFilter" class="app-filter-control" type="search" inputmode="numeric"
                 placeholder="مثلاً ۷۳۰٬۰۰۰" />
             </label>
@@ -73,7 +73,7 @@
             <th>تسویه</th>
             <th :aria-sort="sortAriaValue('invoiceAmount')">
               <button class="customer-list-sort" type="button" @click="toggleListSort('invoiceAmount')">
-                <span>مبلغ فاکتور</span>
+                <span>مبلغ لیست / فاکتور</span>
                 <span class="customer-list-sort__icon" aria-hidden="true">{{ sortIcon('invoiceAmount') }}</span>
               </button>
             </th>
@@ -105,7 +105,7 @@
               @click="openSettlement(list)" />
             <AppStatusBadge v-else group="settlement" :status="list.settlement_status" />
           </td>
-          <td class="font-black text-slate-800">{{ hasInvoice(list) ? formatCurrency(list.invoice_total_toman) : '—' }}
+          <td class="font-black text-slate-800">{{ list.status !== 'DRAFT' ? formatCurrency(list.payable_total_toman) : '—' }}
           </td>
           <td>
             <AppIconButton label="مشاهده جزئیات" size="sm" @click="router.push(`/lists/${list.id}`)">
@@ -189,7 +189,7 @@ async function createCustomerList() {
 
 const view = computed(() => route.query.view === 'stats' ? 'stats' : 'account');
 const financialStatus = computed(() => {
-  const net = Number(summary.value.invoiced_total_toman || 0) - Number(summary.value.paid_total_toman || 0);
+  const net = Number(summary.value.net_balance_toman || 0);
   return net > 0 ? 'بدهکار' : net < 0 ? 'طلبکار' : 'بدون بدهی';
 });
 function setView(nextView) { router.push({ name: 'CustomerDetail', params: { id: customerId.value }, query: { view: nextView } }); }
@@ -200,7 +200,7 @@ const loading = ref(false);
 const isCustomerInfoOpen = ref(false);
 const tableSectionRef = ref(null);
 const summary = ref({ list_count: 0, invoice_count: 0, invoiced_total_toman: 0, paid_total_toman: 0, balance_toman: 0 });
-const customerInvoicedTotal = computed(() => Number(summary.value.invoiced_total_toman) || 0);
+const customerInvoicedTotal = computed(() => Number(summary.value.payable_total_toman) || 0);
 const customerSettledPercent = computed(() => customerInvoicedTotal.value > 0
   ? Math.min(100, Math.round((Number(summary.value.paid_total_toman || 0) / customerInvoicedTotal.value) * 100)) : 0);
 const customerRemainingPercent = computed(() => customerInvoicedTotal.value > 0
@@ -258,8 +258,8 @@ const filteredLists = computed(() => lists.value.filter((list) => (
   && (sendStatusFilter.value === 'all' || list.invoice_send_status === sendStatusFilter.value)
   && (settlementStatusFilter.value === 'all' || list.settlement_status === settlementStatusFilter.value)
   && (!invoiceAmountQuery.value || (
-    hasIssuedInvoice(list)
-    && normalizeNumericSearch(list.invoice_total_toman).includes(invoiceAmountQuery.value)
+    list.status !== 'DRAFT'
+    && normalizeNumericSearch(list.payable_total_toman).includes(invoiceAmountQuery.value)
   ))
 )));
 
@@ -461,7 +461,7 @@ function clearFilters() {
   sendStatusFilter.value = 'all'; settlementStatusFilter.value = 'all'; invoiceAmountFilter.value = '';
 }
 function listSortValue(list, key) {
-  if (key === 'invoiceAmount') return Number(list.invoice_total_toman) || 0;
+  if (key === 'invoiceAmount') return Number(list.payable_total_toman) || 0;
   const rawDate = list.delivered_at || list.created_at;
   if (!rawDate) return 0;
   return Date.parse(String(rawDate).replace(' ', 'T')) || 0;

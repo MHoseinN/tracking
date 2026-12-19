@@ -61,7 +61,7 @@ const props = defineProps({
   financialStatus: { type: String, default: 'بدون بدهی' },
   settledAmount: { type: String, required: true },
   remainingAmount: { type: String, required: true },
-  invoicedAmount: { type: String, required: true },
+  payableAmount: { type: String, required: true },
   invoiceCount: { type: String, required: true },
   listCount: { type: String, required: true },
   settledPercent: { type: Number, default: 0 },
@@ -78,7 +78,7 @@ const props = defineProps({
 const emit = defineEmits(['toggle', 'update-field', 'update:notes', 'save']);
 
 const customerOverviewItems = computed(() => [
-  { label: 'جمع مبلغ فاکتورها', value: props.invoicedAmount, tone: 'blue', icon: 'invoice' },
+  { label: 'جمع مبلغ لیست‌ها و فاکتورها', value: props.payableAmount, tone: 'blue', icon: 'invoice' },
   { label: 'تعداد لیست‌ها', value: props.listCount, tone: 'amber', icon: 'box' }
 ]);
 const customerSettlementItems = computed(() => [

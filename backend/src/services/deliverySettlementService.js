@@ -1,4 +1,4 @@
-const { DeliveryListDraftError } = require('./deliveryListDraftService');
+const { DeliveryListDraftError, estimateListTotal } = require('./deliveryListDraftService');
 
 function nullableText(value) {
   const text = String(value || '').trim();
@@ -15,7 +15,8 @@ function nullableId(value) {
 function getFinancialState(db, listId) {
   const list = db.prepare(`
     SELECT id, list_number, customer_name_snapshot, status, invoice_status,
-           settlement_status, delivered_at
+           settlement_status, delivered_at, expected_return_at,
+           billing_cutoff_minutes_snapshot, night_before
     FROM delivery_lists
     WHERE id = ? AND archived_at IS NULL
   `).get(listId);
@@ -29,14 +30,30 @@ function getFinancialState(db, listId) {
          FROM invoices
         WHERE delivery_list_id = ? AND status = 'ISSUED' AND deleted_at IS NULL
       ) AS total_invoiced_toman,
+      (SELECT COUNT(*) FROM invoices
+        WHERE delivery_list_id = ? AND status = 'ISSUED' AND deleted_at IS NULL
+      ) AS issued_invoice_count,
+      (SELECT COALESCE(SUM(daily_price_toman * delivered_quantity), 0)
+         FROM delivery_list_items
+        WHERE delivery_list_id = ? AND deleted_at IS NULL
+      ) AS daily_total_toman,
       (SELECT COALESCE(SUM(amount_toman), 0)
          FROM payments
         WHERE delivery_list_id = ? AND voided_at IS NULL
       ) AS total_paid_toman
-  `).get(list.id, list.id);
+  `).get(list.id, list.id, list.id, list.id);
+  const estimatedTotal = estimateListTotal({
+    ...list,
+    daily_total_toman: totals.daily_total_toman
+  });
+  const payableTotal = list.invoice_status === 'NO_INVOICE_NEEDED' ? 0
+    : Number(totals.issued_invoice_count) > 0
+    ? Number(totals.total_invoiced_toman) || 0 : estimatedTotal;
   return {
     list,
     totalInvoiced: Number(totals.total_invoiced_toman) || 0,
+    estimatedTotal,
+    payableTotal,
     totalPaid: Number(totals.total_paid_toman) || 0
   };
 }
@@ -45,9 +62,7 @@ function recalculateSettlementStatus(db, listId) {
   const state = getFinancialState(db, listId);
   const status = state.totalPaid === 0
     ? 'UNPAID'
-    : state.list.invoice_status === 'ISSUED'
-      && state.totalInvoiced > 0
-      && state.totalPaid >= state.totalInvoiced
+    : state.payableTotal > 0 && state.totalPaid >= state.payableTotal
       ? 'PAID'
       : 'PARTIAL';
   db.prepare(`
@@ -63,9 +78,11 @@ function recalculateSettlementStatus(db, listId) {
   return {
     settlement_status: status,
     total_invoiced_toman: state.totalInvoiced,
+    estimated_total_toman: state.estimatedTotal,
+    payable_total_toman: state.payableTotal,
     total_paid_toman: state.totalPaid,
-    balance_toman: Math.max(0, state.totalInvoiced - state.totalPaid),
-    credit_toman: Math.max(0, state.totalPaid - state.totalInvoiced)
+    balance_toman: Math.max(0, state.payableTotal - state.totalPaid),
+    credit_toman: Math.max(0, state.totalPaid - state.payableTotal)
   };
 }
 
@@ -98,9 +115,11 @@ function createDeliverySettlementService(db) {
       invoices,
       payments,
       total_invoiced_toman: state.totalInvoiced,
+      estimated_total_toman: state.estimatedTotal,
+      payable_total_toman: state.payableTotal,
       total_paid_toman: state.totalPaid,
-      balance_toman: Math.max(0, state.totalInvoiced - state.totalPaid),
-      credit_toman: Math.max(0, state.totalPaid - state.totalInvoiced)
+      balance_toman: Math.max(0, state.payableTotal - state.totalPaid),
+      credit_toman: Math.max(0, state.totalPaid - state.payableTotal)
     };
   }
 

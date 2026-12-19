@@ -1,7 +1,30 @@
 const db = require('../db/database');
 const { validationResult } = require('express-validator');
+const { estimateListTotal } = require('../services/deliveryListDraftService');
 
 const ACCOUNT_STATUS_VALUES = ['خوش حساب', 'پرداخت نقدی', 'بد حساب'];
+
+function getUninvoicedEstimateByCustomer() {
+  const rows = db.prepare(`
+    SELECT dl.customer_id, dl.delivered_at, dl.expected_return_at,
+           dl.billing_cutoff_minutes_snapshot, dl.night_before,
+           COALESCE(SUM(dli.daily_price_toman * dli.delivered_quantity), 0) AS daily_total_toman
+    FROM delivery_lists dl
+    LEFT JOIN delivery_list_items dli ON dli.delivery_list_id = dl.id AND dli.deleted_at IS NULL
+    WHERE dl.archived_at IS NULL AND dl.status <> 'DRAFT'
+      AND dl.invoice_status <> 'NO_INVOICE_NEEDED'
+      AND NOT EXISTS (SELECT 1 FROM invoices i WHERE i.delivery_list_id = dl.id
+        AND i.status = 'ISSUED' AND i.deleted_at IS NULL)
+    GROUP BY dl.id
+  `).all();
+  const totals = new Map();
+  for (const row of rows) {
+    const customerId = Number(row.customer_id);
+    if (!customerId) continue;
+    totals.set(customerId, (totals.get(customerId) || 0) + estimateListTotal(row));
+  }
+  return totals;
+}
 
 function normalizeCustomerPayload(body = {}) {
   const legacyName = String(body.name || '').trim();
@@ -74,6 +97,7 @@ function findCustomerByPhone(phone, excludedId = null) {
 // GET /api/customers
 function getAllCustomers(req, res) {
   try {
+    const uninvoicedEstimates = getUninvoicedEstimateByCustomer();
     const customers = db.prepare(`
       SELECT c.*,
              COALESCE(workflow.invoiced_total_toman, 0) AS workflow_invoiced_toman,
@@ -117,10 +141,15 @@ function getAllCustomers(req, res) {
     `).all().map((row) => ({
       ...mapCustomerRow(row),
       workflow_invoiced_toman: Number(row.workflow_invoiced_toman) || 0,
+      uninvoiced_estimate_toman: uninvoicedEstimates.get(Number(row.id)) || 0,
       paid_total_toman: Number(row.paid_total_toman) || 0,
       legacy_balance_toman: Number(row.legacy_balance_toman) || 0,
-      balance_toman: Number(row.balance_toman) || 0,
-      credit_toman: Number(row.credit_toman) || 0,
+      balance_toman: Math.max(0, Number(row.workflow_invoiced_toman || 0)
+        + (uninvoicedEstimates.get(Number(row.id)) || 0) - Number(row.paid_total_toman || 0))
+        + Number(row.legacy_balance_toman || 0),
+      credit_toman: Math.max(0, Number(row.paid_total_toman || 0)
+        - Number(row.workflow_invoiced_toman || 0)
+        - (uninvoicedEstimates.get(Number(row.id)) || 0)),
       open_list_count: Number(row.open_list_count) || 0
     }));
     res.json(customers);
@@ -133,6 +162,7 @@ function getAllCustomers(req, res) {
 // GET /api/customers/overview
 function getCustomersOverview(req, res) {
   try {
+    const uninvoicedEstimates = getUninvoicedEstimateByCustomer();
     const rows = db.prepare(`
       SELECT
         c.id,
@@ -184,6 +214,7 @@ function getCustomersOverview(req, res) {
       invoice_count: Number(row.invoice_count) || 0,
       total_invoices_amount: Number(row.total_invoices_amount) || 0,
       net_balance_toman: Number(row.total_invoices_amount || 0)
+        + (uninvoicedEstimates.get(Number(row.id)) || 0)
         + Number(row.standalone_invoices_amount || 0)
         + Number(row.legacy_balance_toman || 0)
         - Number(row.paid_total_toman || 0)
@@ -209,6 +240,10 @@ function getCustomerWorkflow(req, res) {
         dl.id, dl.list_number, dl.status, dl.invoice_status,
         dl.invoice_send_status, dl.settlement_status, dl.delivered_at,
         dl.expected_return_at, dl.completed_at, dl.created_at,
+        dl.billing_cutoff_minutes_snapshot, dl.night_before,
+        (SELECT COALESCE(SUM(dli.daily_price_toman * dli.delivered_quantity), 0)
+           FROM delivery_list_items dli WHERE dli.delivery_list_id = dl.id
+             AND dli.deleted_at IS NULL) AS daily_total_toman,
         (SELECT MAX(re.returned_at)
            FROM return_events re
           WHERE re.delivery_list_id = dl.id AND re.deleted_at IS NULL
@@ -237,15 +272,21 @@ function getCustomerWorkflow(req, res) {
       FROM delivery_lists dl
       WHERE dl.customer_id = ? AND dl.archived_at IS NULL
       ORDER BY COALESCE(dl.delivered_at, dl.created_at) DESC, dl.id DESC
-    `).all(id).map((list) => ({
-      ...list,
-      invoice_total_toman: Number(list.invoice_total_toman) || 0,
-      paid_total_toman: Number(list.paid_total_toman) || 0,
-      balance_toman: Math.max(
-        0,
-        (Number(list.invoice_total_toman) || 0) - (Number(list.paid_total_toman) || 0)
-      )
-    }));
+    `).all(id).map((list) => {
+      const estimatedTotal = list.status === 'DRAFT' ? 0 : estimateListTotal(list);
+      const payableTotal = list.invoice_status === 'NO_INVOICE_NEEDED' ? 0
+        : Number(list.issued_invoice_count) > 0
+        ? Number(list.invoice_total_toman) || 0 : estimatedTotal;
+      const paidTotal = Number(list.paid_total_toman) || 0;
+      return {
+        ...list,
+        invoice_total_toman: Number(list.invoice_total_toman) || 0,
+        estimated_total_toman: estimatedTotal,
+        payable_total_toman: payableTotal,
+        paid_total_toman: paidTotal,
+        balance_toman: Math.max(0, payableTotal - paidTotal)
+      };
+    });
 
     const summary = lists.reduce((result, list) => {
       result.list_count += 1;
@@ -253,6 +294,7 @@ function getCustomerWorkflow(req, res) {
         result.invoice_count += 1;
       }
       result.invoiced_total_toman += list.invoice_total_toman;
+      result.payable_total_toman += list.payable_total_toman;
       result.paid_total_toman += list.paid_total_toman;
       result.balance_toman += list.balance_toman;
       return result;
@@ -260,6 +302,7 @@ function getCustomerWorkflow(req, res) {
       list_count: 0,
       invoice_count: 0,
       invoiced_total_toman: 0,
+      payable_total_toman: 0,
       paid_total_toman: 0,
       balance_toman: 0
     });
@@ -274,15 +317,17 @@ function getCustomerWorkflow(req, res) {
     summary.legacy_balance_toman = Number(legacy.balance_toman) || 0;
     summary.balance_toman += summary.legacy_balance_toman;
     summary.invoiced_total_toman += summary.legacy_balance_toman;
+    summary.payable_total_toman += summary.legacy_balance_toman;
     const standalone = db.prepare(`SELECT COUNT(*) AS invoice_count, COALESCE(SUM(final_amount_toman), 0) AS amount
       FROM invoices WHERE customer_id = ? AND delivery_list_id IS NULL AND invoice_type <> 'LEGACY'
         AND status = 'ISSUED' AND deleted_at IS NULL`).get(id);
     summary.invoice_count += Number(standalone.invoice_count) || 0;
     summary.invoiced_total_toman += Number(standalone.amount) || 0;
+    summary.payable_total_toman += Number(standalone.amount) || 0;
     summary.balance_toman += Number(standalone.amount) || 0;
-    summary.net_balance_toman = summary.invoiced_total_toman - summary.paid_total_toman;
+    summary.net_balance_toman = summary.payable_total_toman - summary.paid_total_toman;
     summary.credit_toman = Math.max(0, summary.paid_total_toman
-      - (summary.invoiced_total_toman - summary.legacy_balance_toman));
+      - (summary.payable_total_toman - summary.legacy_balance_toman));
     summary.open_list_count = lists.filter((list) => list.status !== 'COMPLETED').length;
 
     res.json({ customer: mapCustomerRow(customer), lists, summary });

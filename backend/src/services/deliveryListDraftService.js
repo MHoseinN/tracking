@@ -235,6 +235,22 @@ function calculateChargedDays({ deliveredAt, returnedAt, cutoffMinutes = 660, ni
   return 1 + Math.ceil((returnedTime - firstBoundary) / DAY_IN_MS);
 }
 
+function estimateListTotal({ delivered_at, expected_return_at, billing_cutoff_minutes_snapshot,
+  night_before, daily_total_toman }) {
+  const dailyTotal = Math.max(0, Number(daily_total_toman) || 0);
+  if (!delivered_at || !expected_return_at) return dailyTotal;
+  try {
+    return dailyTotal * calculateChargedDays({
+      deliveredAt: delivered_at,
+      returnedAt: expected_return_at,
+      cutoffMinutes: billing_cutoff_minutes_snapshot,
+      nightBefore: Boolean(night_before)
+    });
+  } catch (_error) {
+    return dailyTotal;
+  }
+}
+
 function createDeliveryListDraftService(db) {
   const draftColumns = `
     SELECT delivery_lists.*,
@@ -526,7 +542,16 @@ function createDeliveryListDraftService(db) {
       WHERE delivery_lists.archived_at IS NULL
       ORDER BY COALESCE(delivery_lists.delivered_at, delivery_lists.updated_at) DESC,
                delivery_lists.id DESC
-    `).all().map(serializeDraft);
+    `).all().map((row) => {
+      const estimatedTotal = estimateListTotal(row);
+      return serializeDraft({
+        ...row,
+        estimated_total_toman: estimatedTotal,
+        payable_total_toman: row.invoice_status === 'NO_INVOICE_NEEDED' ? 0
+          : Number(row.issued_invoice_count) > 0
+          ? Number(row.invoice_total_toman) || 0 : estimatedTotal
+      });
+    });
   }
 
   function createDraft(userId) {
@@ -800,6 +825,13 @@ function createDeliveryListDraftService(db) {
       const invoicePriceChange = draft.status !== 'DRAFT' && requestedTotal !== null
         ? applyIssuedInvoiceTotal(db, id, requestedTotal)
         : null;
+
+      if (draft.status !== 'DRAFT' && !invoicePriceChange && !db.prepare(`
+        SELECT 1 FROM invoices WHERE delivery_list_id = ? AND status = 'ISSUED'
+          AND deleted_at IS NULL LIMIT 1
+      `).get(id)) {
+        require('./deliverySettlementService').recalculateSettlementStatus(db, id);
+      }
 
       if (draft.status !== 'DRAFT'
         && (Boolean(draft.night_before) !== Boolean(nightBefore)
@@ -1370,5 +1402,6 @@ function createDeliveryListDraftService(db) {
 module.exports = {
   DeliveryListDraftError,
   createDeliveryListDraftService,
-  calculateChargedDays
+  calculateChargedDays,
+  estimateListTotal
 };

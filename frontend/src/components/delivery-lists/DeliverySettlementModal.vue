@@ -11,8 +11,10 @@
         </header>
 
         <div class="space-y-6 p-6">
-          <section class="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
+          <section class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             <AppStatCard label="وضعیت تسویه" :value="settlementMeta.label" value-class="text-slate-800" />
+            <AppStatCard :label="summary?.invoices?.length ? 'مبلغ مبنای تسویه' : 'مبلغ برآوردی لیست'"
+              :value="formatCurrency(summary?.payable_total_toman)" value-class="text-slate-800" />
             <AppStatCard label="جمع فاکتورهای صادرشده" :value="formatCurrency(summary?.total_invoiced_toman)" value-class="text-slate-800" />
             <AppStatCard label="جمع پرداخت معتبر" :value="formatCurrency(summary?.total_paid_toman)" value-class="text-emerald-700" />
             <AppStatCard label="مانده قابل پرداخت" :value="formatCurrency(summary?.balance_toman)" value-class="text-rose-700" />
@@ -24,7 +26,7 @@
             <div class="overflow-x-auto"><table class="w-full min-w-[750px] border-collapse border border-slate-300 text-sm">
               <thead class="bg-slate-100"><tr><th v-for="heading in ['شماره فاکتور','نوع','تاریخ صدور','مبلغ نهایی','وضعیت تسویه']" :key="heading" class="border border-slate-300 px-3 py-3 text-right">{{ heading }}</th></tr></thead>
               <tbody>
-                <tr v-if="!summary?.invoices?.length"><td colspan="5" class="border border-slate-300 px-3 py-5 text-center text-slate-400">هنوز فاکتور قطعی صادر نشده است؛ پرداخت به‌عنوان بیعانه ثبت می‌شود.</td></tr>
+                <tr v-if="!summary?.invoices?.length"><td class="border border-slate-300 px-3 py-3 font-bold">{{ summary?.list?.list_number || '—' }}</td><td class="border border-slate-300 px-3 py-3">برآورد لیست، پیش از فاکتور</td><td class="border border-slate-300 px-3 py-3">{{ formatDateTime(summary?.list?.delivered_at) }}</td><td class="border border-slate-300 px-3 py-3 font-bold">{{ formatCurrency(summary?.estimated_total_toman) }}</td><td class="border border-slate-300 px-3 py-3">{{ settlementMeta.label }}</td></tr>
                 <tr v-for="invoice in summary?.invoices" :key="invoice.id"><td class="border border-slate-300 px-3 py-3 font-bold text-indigo-700">{{ invoice.invoice_number }}</td><td class="border border-slate-300 px-3 py-3">{{ invoice.invoice_type === 'PRIMARY' ? 'اصلی' : 'تکمیلی' }}</td><td class="border border-slate-300 px-3 py-3">{{ formatDateTime(invoice.issued_at) }}</td><td class="border border-slate-300 px-3 py-3 font-bold">{{ formatCurrency(invoice.final_amount_toman) }}</td><td class="border border-slate-300 px-3 py-3">{{ settlementLabel(invoice.settlement_status) }}</td></tr>
               </tbody>
             </table></div>

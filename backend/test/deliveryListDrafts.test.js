@@ -1136,7 +1136,9 @@ test('records deposits, completes settlement after final invoice and recalculate
     }, 1);
     assert.equal(summary.list.settlement_status, 'PARTIAL');
     assert.equal(summary.total_invoiced_toman, 0);
-    assert.equal(summary.credit_toman, 500000);
+    assert.equal(summary.payable_total_toman, 1500000);
+    assert.equal(summary.balance_toman, 1000000);
+    assert.equal(summary.credit_toman, 0);
 
     listService.recordReturn(draft.id, {
       returned_at: '2026-08-25T11:00:00+03:30',
@@ -1168,6 +1170,47 @@ test('records deposits, completes settlement after final invoice and recalculate
   } finally {
     db.close();
   }
+});
+
+test('uses the live delivered-list amount for payments before an invoice', () => {
+  const db = createDatabase();
+  try {
+    const lists = createDeliveryListDraftService(db);
+    const settlements = createDeliverySettlementService(db);
+    const draft = lists.createDraft(1);
+    const payload = {
+      customer_id: 1,
+      delivered_at: '2026-08-24T18:00:00+03:30',
+      expected_return_at: '2026-08-25T11:00:00+03:30',
+      items: [{ product_id: 1, daily_price_toman: 100000, delivered_quantity: 1 }]
+    };
+    const saved = lists.saveDraft(draft.id, { ...payload, version: draft.version });
+    const delivered = lists.finalizeDraft(draft.id, saved.version, 1);
+    assert.equal(lists.listDeliveryLists().find(list => list.id === draft.id).payable_total_toman, 100000);
+
+    let summary = settlements.recordPayment(draft.id, {
+      amount_toman: 100000,
+      payment_method: 'CASH',
+      paid_at: '2026-08-24T19:00:00+03:30'
+    }, 1);
+    assert.equal(summary.list.settlement_status, 'PAID');
+    assert.equal(summary.balance_toman, 0);
+
+    const increased = lists.saveDraft(draft.id, {
+      ...payload, version: lists.getList(draft.id).version,
+      items: [{ product_id: 1, daily_price_toman: 100000, delivered_quantity: 2 }]
+    }, 1);
+    summary = settlements.getSummary(draft.id);
+    assert.equal(summary.payable_total_toman, 200000);
+    assert.equal(summary.balance_toman, 100000);
+    assert.equal(summary.list.settlement_status, 'PARTIAL');
+    assert.equal(lists.listDeliveryLists().find(list => list.id === draft.id).payable_total_toman, 200000);
+
+    lists.saveDraft(draft.id, { ...payload, version: increased.version }, 1);
+    summary = settlements.getSummary(draft.id);
+    assert.equal(summary.payable_total_toman, 100000);
+    assert.equal(summary.list.settlement_status, 'PAID');
+  } finally { db.close(); }
 });
 
 test('generates a downloadable Persian PDF for an issued workflow invoice', async () => {

@@ -39,7 +39,7 @@
               <CustomSelect v-model="settlementStatusFilter" :options="settlementStatusOptions"
                 trigger-class="app-filter-control" />
             </label>
-            <label class="app-filter-field"><span class="app-filter-label">جست‌وجوی مبلغ فاکتور</span>
+          <label class="app-filter-field"><span class="app-filter-label">جست‌وجوی مبلغ لیست / فاکتور</span>
               <input v-model.trim="invoiceAmountFilter" type="search" inputmode="numeric" placeholder="مثلاً ۷۳۰٬۰۰۰"
                 class="app-filter-control" /></label>
           </template>
@@ -61,7 +61,7 @@
             <th>فاکتور</th>
             <th>ارسال</th>
             <th>تسویه</th>
-            <th>مبلغ فاکتور</th>
+            <th>مبلغ لیست / فاکتور</th>
             <th>عملیات</th>
           </tr>
         </template>
@@ -92,7 +92,7 @@
             <AppStatusBadge v-else group="settlement" :status="draft.settlement_status" />
           </td>
           <td class="text-center font-black text-slate-800">
-            {{ hasIssuedInvoice(draft) ? formatCurrency(draft.invoice_total_toman) : '—' }}
+            {{ draft.status !== 'DRAFT' ? formatCurrency(draft.payable_total_toman) : '—' }}
           </td>
           <td>
             <div class="delivery-list-actions">
@@ -267,8 +267,8 @@ const filteredDrafts = computed(() => {
     const matchesSendStatus = sendStatusFilter.value === 'all' || draft.invoice_send_status === sendStatusFilter.value;
     const matchesSettlementStatus = settlementStatusFilter.value === 'all' || draft.settlement_status === settlementStatusFilter.value;
     const matchesInvoiceAmount = !invoiceAmountQuery.value || (
-      hasIssuedInvoice(draft)
-      && normalizeNumericSearch(draft.invoice_total_toman).includes(invoiceAmountQuery.value)
+      draft.status !== 'DRAFT'
+      && normalizeNumericSearch(draft.payable_total_toman).includes(invoiceAmountQuery.value)
     );
     const matchesDeliveryDate = !deliveryDateFilter.value || formatDate(draft.delivered_at) === deliveryDateFilter.value;
     const matchesQuery = !query

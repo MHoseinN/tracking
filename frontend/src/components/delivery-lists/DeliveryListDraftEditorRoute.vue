@@ -28,7 +28,7 @@
           <label class="draft-field draft-field--customer draft-field--row-one-customer">
             <span class="draft-field__label">مشتری</span>
             <div class="draft-customer-control">
-              <input ref="customerInputRef" v-model.trim="form.customerName" type="text" maxlength="255"
+              <input v-model.trim="form.customerName" type="text" maxlength="255"
                 placeholder="نام مشتری را وارد یا انتخاب کنید" autocomplete="off" role="combobox"
                 aria-autocomplete="list" aria-controls="customer-search-results" :aria-expanded="customerSearchOpen"
                 :aria-activedescendant="activeCustomerOptionId" @focus="openCustomerSearch"
@@ -36,6 +36,10 @@
                 @keydown.down.prevent="moveCustomerSelection(1)" @keydown.up.prevent="moveCustomerSelection(-1)"
                 @keydown.enter.prevent="selectHighlightedCustomer"
                 @keydown.escape.prevent="closeCustomerSearchImmediately" />
+              <span v-if="form.customerId && !customerSearchOpen && selectedCustomer?.referrer" class="draft-customer-referrer"
+                :title="`معرف: ${selectedCustomer.referrer}`">
+                معرف: {{ selectedCustomer.referrer }}
+              </span>
               <button type="button" title="ایجاد مشتری جدید" aria-label="ایجاد مشتری جدید"
                 @click="showCustomerModal = true">+</button>
               <button v-if="form.customerId" type="button" class="draft-customer-profile-button"
@@ -85,7 +89,12 @@
             :class="{ 'draft-night-before--active': form.nightBefore }">
             <input v-model="form.nightBefore" type="checkbox" />
             <span class="draft-night-before__switch" aria-hidden="true"><span></span></span>
-            <span><strong>شب قبل</strong><small>روز تحویل در محاسبه اجاره منظور نشود</small></span>
+            <strong>شب قبل</strong>
+          </label>
+          <label class="draft-field draft-field--notes draft-field--row-two-notes">
+            <span class="draft-field__label">توضیحات کلی لیست</span>
+            <input v-model.trim="form.notes" class="draft-field__control" type="text" maxlength="5000"
+              placeholder="یادداشت اختیاری برای این لیست" />
           </label>
           <label class="draft-field draft-field--row-two-date">
             <span class="draft-field__label">تاریخ تقریبی برگشت</span>
@@ -95,29 +104,7 @@
             <span class="draft-field__label">ساعت تقریبی برگشت</span>
             <TimePicker24 v-model="form.expectedReturnTime" input-class="draft-field__control" />
           </label>
-          <label class="draft-field draft-field--notes draft-field--row-two-notes">
-            <span class="draft-field__label">توضیحات کلی لیست</span>
-            <input v-model.trim="form.notes" class="draft-field__control" type="text" maxlength="5000"
-              placeholder="یادداشت اختیاری برای این لیست" />
-          </label>
         </div>
-
-        <section v-if="form.customerId" class="draft-customer-account-card" aria-label="اطلاعات مشتری انتخاب‌شده">
-          <div class="draft-customer-account-card__identity">
-            <div class="draft-customer-account-card__name">
-              <strong>{{ selectedCustomer?.name || form.customerName }}</strong>
-              <small v-if="selectedCustomer?.referrer">معرف: {{ selectedCustomer.referrer }}</small>
-            </div>
-            <small v-if="customerFinancialLoading">در حال بررسی حساب...</small>
-            <small v-else-if="Number(selectedCustomerSummary.balance_toman) > 0" class="draft-customer-account-card__debt">
-              بدهی قبلی: {{ formatCurrency(selectedCustomerSummary.balance_toman) }}
-            </small>
-          </div>
-          <div class="draft-customer-account-card__actions">
-            <button type="button" @click="openCustomerProfile">مشاهده حساب</button>
-            <button type="button" @click="beginCustomerChange">تغییر مشتری</button>
-          </div>
-        </section>
 
         <div ref="itemsSection" class="draft-table-wrap">
           <table class="draft-items-table unified-list-table">
@@ -494,8 +481,6 @@ const showFinalizeConfirm = ref(false);
 const showCustomerModal = ref(false);
 const customerSearchOpen = ref(false);
 const customerActiveIndex = ref(-1);
-const customerInputRef = ref(null);
-const customerFinancialLoading = ref(false);
 const selectedCustomerFinancial = ref(null);
 const addRowsMenuOpen = ref(false);
 const addRowsMenuRef = ref(null);
@@ -871,12 +856,6 @@ async function openCustomerProfile() {
   router.push(`/customer/${form.customerId}`);
 }
 
-function beginCustomerChange() {
-  customerInputRef.value?.focus();
-  customerInputRef.value?.select();
-  openCustomerSearch();
-}
-
 function isExactPhoneMatch(customer) {
   const queryPhone = normalizePhone(form.customerName);
   return queryPhone.length >= 10 && queryPhone === normalizePhone(customer.phone);
@@ -888,7 +867,6 @@ async function refreshSelectedCustomerFinancial(customerId) {
     selectedCustomerFinancial.value = null;
     return null;
   }
-  customerFinancialLoading.value = true;
   try {
     const workflow = await invoiceStore.fetchCustomerWorkflow(requestedId);
     if (Number(form.customerId) !== requestedId) return null;
@@ -913,8 +891,6 @@ async function refreshSelectedCustomerFinancial(customerId) {
       toast.error(invoiceStore.error || 'بررسی وضعیت مالی مشتری انجام نشد');
     }
     return null;
-  } finally {
-    if (Number(form.customerId) === requestedId) customerFinancialLoading.value = false;
   }
 }
 
@@ -1484,8 +1460,8 @@ function formatSavedTime(value) {
 .draft-information-grid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: .9rem;
-  padding: 1.25rem;
+  gap: .75rem;
+  padding: 1rem 1.25rem;
   border-bottom: 1px solid #ebe4d7;
 }
 
@@ -1519,13 +1495,18 @@ function formatSavedTime(value) {
   grid-column: span 2;
 }
 
-.draft-night-before--compact {
+.draft-night-before.draft-night-before--compact {
   grid-column: span 4;
-  min-height: 3.25rem;
+  min-height: 2.75rem;
+  width: 9rem;
+  align-self: center;
+  justify-self: start;
+  justify-content: center;
+  padding-inline: .5rem;
 }
 
 .draft-field--row-two-notes {
-  grid-column: span 8;
+  grid-column: span 4;
 }
 
 .draft-field--readonly {
@@ -1586,6 +1567,26 @@ function formatSavedTime(value) {
   display: flex;
   height: 100%;
   align-items: center;
+}
+
+.draft-customer-control input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.draft-customer-referrer {
+  flex: 0 1 auto;
+  max-width: 9rem;
+  overflow: hidden;
+  border: 1px solid #d6e5dc;
+  border-radius: .45rem;
+  background: #f1f8f3;
+  padding: .3rem .45rem;
+  color: #64748b;
+  font-size: .64rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .draft-customer-control button {
@@ -1699,65 +1700,6 @@ function formatSavedTime(value) {
   text-align: center;
 }
 
-.draft-customer-account-card {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: .5rem 1rem;
-  padding: .55rem 1rem;
-  border-bottom: 1px solid #ebe4d7;
-  background: #fffdf8;
-}
-
-.draft-customer-account-card__identity {
-  display: grid;
-  min-width: 0;
-  gap: .1rem;
-}
-
-.draft-customer-account-card__name {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: .2rem .65rem;
-}
-
-.draft-customer-account-card__identity strong {
-  color: #0f172a;
-  font-size: .9rem;
-  font-weight: 900;
-}
-
-.draft-customer-account-card__identity small {
-  color: #94a3b8;
-  font-size: .69rem;
-  font-weight: 600;
-}
-
-.draft-customer-account-card__identity .draft-customer-account-card__debt {
-  color: #be123c;
-  font-weight: 700;
-}
-
-.draft-customer-account-card__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .3rem;
-}
-
-.draft-customer-account-card__actions button {
-  min-height: 1.9rem;
-  border: 1px solid transparent;
-  border-radius: .45rem;
-  background: transparent;
-  padding: 0 .45rem;
-  color: #0f5f4c;
-  font-size: .68rem;
-  font-weight: 800;
-}
-.draft-customer-account-card__actions button:hover { border-color: #b8c7c2; background: #fff; }
-
 .draft-night-before {
   grid-column: span 4;
   display: flex;
@@ -1832,13 +1774,6 @@ function formatSavedTime(value) {
   display: block;
   color: #334155;
   font-size: .72rem;
-}
-
-.draft-night-before small {
-  display: block;
-  margin-top: .1rem;
-  color: #64748b;
-  font-size: .6rem;
 }
 
 .draft-row-actions {
@@ -3121,7 +3056,7 @@ function formatSavedTime(value) {
   }
 
   .draft-field--row-two-notes {
-    grid-column: span 8;
+    grid-column: span 4;
   }
 }
 
