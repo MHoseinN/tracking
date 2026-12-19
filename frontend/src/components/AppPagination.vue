@@ -1,5 +1,5 @@
 <template>
-  <div v-if="totalRows > 0" class="app-pagination sticky z-20">
+  <div v-if="totalRows > 0" class="app-pagination">
     <p class="app-pagination__summary">
       نمایش <strong>{{ (rowStartIndex + 1).toLocaleString('fa-IR') }}</strong>
       تا <strong>{{ Math.min(rowStartIndex + pageSize, totalRows).toLocaleString('fa-IR') }}</strong>

@@ -251,6 +251,22 @@ body {
   border-color:#eee7d7;
 }
 
+.app-table-panel--paginated {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 9rem);
+}
+
+.app-table-panel--paginated .app-table-panel__header,
+.app-table-panel--paginated > footer {
+  flex: none;
+}
+
+.app-table-panel--paginated .app-table-panel__body {
+  min-height: 0;
+  overflow: auto;
+}
+
 .app-table-panel__count {
   @apply inline-flex min-h-7 items-center rounded-lg border px-2 text-xs font-semibold;
   border-color:#cce5d8;

@@ -5,11 +5,6 @@
       <AppButton variant="secondary" @click="openCustomerForm">مشتری جدید</AppButton>
     </AppRouteHeader>
 
-    <div v-if="hasPendingInvoices" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-      <span>لیست‌های دارای برگشتی در انتظار صدور فاکتور هستند.</span>
-      <AppButton variant="secondary" @click="invoiceStatusFilter = 'WAITING'">نمایش لیست‌های در انتظار فاکتور</AppButton>
-    </div>
-
     <AppTablePanel>
       <template #filters>
         <AppFilterBar :expanded="filtersExpanded" collapsible columns-class="md:grid-cols-2 lg:grid-cols-4"
@@ -66,7 +61,9 @@
           </tr>
         </template>
 
-        <tr v-for="(draft, index) in paginatedDrafts" :key="draft.id" class="app-table-row">
+        <tr v-for="(draft, index) in paginatedDrafts" :key="draft.id" class="app-table-row delivery-list-row"
+          tabindex="0" :aria-label="`باز کردن لیست ${draft.list_number || draft.id} مربوط به ${draft.customer_name || 'مشتری نامشخص'}`"
+          @click="openListRow($event, draft)" @keydown.enter.self="router.push(`/lists/${draft.id}`)">
           <td class="text-center font-bold text-slate-500">{{ formatNumber(rowStartIndex + index + 1) }}</td>
           <td class="font-bold text-slate-900">{{ draft.customer_name || 'نامشخص' }}</td>
           <td class="text-center">{{ formatDate(draft.delivered_at) }}</td>
@@ -243,6 +240,7 @@ const editingList = ref(null);
 const editSaving = ref(false);
 let stopRealtime = null;
 let syncInFlight = false;
+const notifiedPendingInvoiceIds = new Set();
 
 function statusOptions(group, allLabel) {
   return [
@@ -253,8 +251,6 @@ function statusOptions(group, allLabel) {
 
 const listStatusOptions = statusOptions('list', 'همه لیست‌ها');
 const invoiceStatusOptions = statusOptions('invoice', 'همه فاکتورها');
-const hasPendingInvoices = computed(() => draftStore.lists.some((draft) =>
-  invoiceWorkflowStatus(draft) === 'WAITING'));
 const sendStatusOptions = statusOptions('send', 'همه ارسال‌ها');
 const settlementStatusOptions = statusOptions('settlement', 'همه تسویه‌ها');
 
@@ -301,7 +297,7 @@ const {
 });
 
 onMounted(async () => {
-  await loadLists();
+  if (await loadLists()) notifyPendingInvoices();
   stopRealtime = deliveryListService.subscribeToChanges(syncLists);
 });
 
@@ -311,14 +307,33 @@ onBeforeUnmount(() => {
 });
 
 async function loadLists({ silent = false, notify = true } = {}) {
-  try { await draftStore.fetchLists({ silent }); }
-  catch (_error) { if (notify) toast.error(draftStore.error); }
+  try {
+    await draftStore.fetchLists({ silent });
+    return true;
+  } catch (_error) {
+    if (notify) toast.error(draftStore.error);
+    return false;
+  }
+}
+
+function notifyPendingInvoices() {
+  const pendingIds = draftStore.lists
+    .filter((draft) => invoiceWorkflowStatus(draft) === 'WAITING')
+    .map((draft) => draft.id);
+  const hasNewPending = pendingIds.some((id) => !notifiedPendingInvoiceIds.has(id));
+  notifiedPendingInvoiceIds.clear();
+  pendingIds.forEach((id) => notifiedPendingInvoiceIds.add(id));
+  if (hasNewPending) {
+    toast.warning('لیست‌های دارای برگشتی در انتظار صدور فاکتور هستند. برای مشاهده، فیلتر «وضعیت فاکتور» را روی «در انتظار» بگذارید.', { timeout: 6000 });
+  }
 }
 
 async function syncLists() {
   if (syncInFlight) return;
   syncInFlight = true;
-  try { await loadLists({ silent: true, notify: false }); }
+  try {
+    if (await loadLists({ silent: true, notify: false })) notifyPendingInvoices();
+  }
   finally { syncInFlight = false; }
 }
 
@@ -384,6 +399,12 @@ async function handleEditSave(payload) {
   editingList.value = null;
   await loadLists({ silent: true, notify: false });
   toast.success('تغییرات لیست ذخیره شد');
+}
+
+function openListRow(event, list) {
+  if (event.target instanceof Element
+    && event.target.closest('button, a, input, select, textarea, [role="button"]')) return;
+  router.push(`/lists/${list.id}`);
 }
 
 async function manageListStatus(list) {
@@ -564,6 +585,15 @@ function formatDate(value) {
 
 .delivery-lists-table {
   overflow-x: hidden;
+}
+
+.delivery-lists-table :deep(.delivery-list-row) {
+  cursor: pointer;
+}
+
+.delivery-lists-table :deep(.delivery-list-row:focus-visible) {
+  outline: 2px solid #0f766e;
+  outline-offset: -2px;
 }
 
 .delivery-lists-table :deep(.app-table) {

@@ -1,5 +1,5 @@
 <template>
-  <section class="app-table-panel">
+  <section class="app-table-panel" :class="{ 'app-table-panel--paginated': $slots.footer }">
     <header v-if="title || description || $slots.header || $slots.filters" class="app-table-panel__header">
       <slot name="header">
         <div v-if="title || description" class="min-w-0">
@@ -15,7 +15,7 @@
       </div>
     </header>
 
-    <div class="min-w-0">
+    <div class="app-table-panel__body min-w-0">
       <slot />
     </div>
 

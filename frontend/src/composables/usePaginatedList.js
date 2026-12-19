@@ -25,14 +25,20 @@ export function usePaginatedList(source, options = {}) {
     return Array.from({ length: end - adjustedStart + 1 }, (_, index) => adjustedStart + index);
   });
 
+  function scrollTableToTop() {
+    const tableBody = options.scrollTarget?.value?.querySelector('.app-table-panel__body');
+    if (tableBody) tableBody.scrollTo({ top: 0 });
+  }
+
   function resetPage() {
     currentPage.value = 1;
+    scrollTableToTop();
   }
 
   function goToPage(page) {
     if (page < 1 || page > totalPages.value) return;
     currentPage.value = page;
-    options.scrollTarget?.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    scrollTableToTop();
   }
 
   watch(pageSize, resetPage);
