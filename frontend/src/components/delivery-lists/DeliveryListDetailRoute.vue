@@ -32,22 +32,9 @@
         @finalized="handleEmbeddedListSaved"
       />
 
-      <section class="app-panel flex flex-wrap items-center justify-between gap-3 p-4">
-        <div class="flex flex-wrap items-center gap-2">
-          <span class="app-badge" :class="listStatus.className">{{ listStatus.label }}</span>
-          <span class="app-badge" :class="invoiceStatus.className">{{ invoiceStatus.label }}</span>
-          <span class="app-badge" :class="invoiceSendStatus.className">{{ invoiceSendStatus.label }}</span>
-          <span class="app-badge" :class="settlementStatus.className">{{ settlementStatus.label }}</span>
-        </div>
-        <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-semibold text-slate-500">
-          <span>تحویل‌دهنده  :
-            <strong class="text-slate-800">{{ list.delivered_by_name || '—' }}</strong>
-          </span>
-          <span>دریافت‌کننده  :
-            <strong class="text-slate-800">{{ returnReceiverNames }}</strong>
-          </span>
-          <span v-if="list.proforma">پیش‌فاکتور: <strong class="text-violet-700">#{{ formatNumber(list.proforma.id) }}</strong></span>
-        </div>
+      <section class="app-panel flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 text-xs font-semibold text-slate-500" aria-label="مسئولان تحویل و دریافت لیست">
+        <span>تحویل‌دهنده: <strong class="text-slate-800">{{ list.delivered_by_name || 'هنوز تحویل ثبت نشده' }}</strong></span>
+        <span>دریافت‌کننده: <strong class="text-slate-800">{{ returnReceiverNames }}</strong></span>
       </section>
 
       <section v-if="list.invoices?.length" class="app-panel overflow-hidden">
@@ -73,9 +60,6 @@
         </div>
       </section>
 
-      <section v-else class="rounded-lg border border-violet-300 bg-violet-50 p-5 text-sm text-violet-800">
-        هنوز فاکتوری صادر نشده است. پس از ثبت برگشت اقلام، صدور فاکتور از همین لیست در دسترس خواهد بود.
-      </section>
     </div>
 
     <AppModal title="تاریخچه لیست" description="تحویل، دریافت و ویرایش اطلاعات لیست به ترتیب زمان" size="lg"
@@ -145,7 +129,6 @@ import DeliverySettlementModal from './DeliverySettlementModal.vue';
 import DeliveryListDraftEditorRoute from './DeliveryListDraftEditorRoute.vue';
 import { useDeliveryListStore } from '../../stores/deliveryListStore';
 import { toPersianDate } from '../../utils/dateConverter';
-import { invoiceWorkflowStatus } from '../../utils/invoiceWorkflowStatus';
 
 const route = useRoute();
 const router = useRouter();
@@ -200,24 +183,6 @@ const returnReceiverNames = computed(() => {
 const canIssueInvoice = computed(() => pendingInvoiceCount.value > 0);
 const historyEntries = computed(() => (list.value?.activity_history || [])
   .filter((entry) => historyChanges(entry).length > 0));
-const listStatus = computed(() => ({
-  DELIVERED: { label: 'تحویل‌شده', className: 'bg-blue-100 text-blue-700' },
-  REMAINING: { label: 'مانده', className: 'bg-orange-100 text-orange-700' },
-  NEEDS_FOLLOW_UP: { label: 'نیاز به پیگیری', className: 'bg-rose-100 text-rose-700' },
-  COMPLETED: { label: 'تکمیل', className: 'bg-emerald-100 text-emerald-700' }
-}[list.value?.status] || { label: list.value?.status || 'نامشخص', className: 'bg-slate-100 text-slate-600' }));
-const invoiceStatus = computed(() => ({
-  WAITING: { label: 'در انتظار فاکتور', className: 'bg-amber-100 text-amber-700' },
-  PARTIALLY_ISSUED: { label: 'صدور جزئی', className: 'bg-amber-100 text-amber-700' },
-  ISSUED: { label: 'صادرشده', className: 'bg-emerald-100 text-emerald-700' },
-  NO_INVOICE_NEEDED: { label: 'بدون نیاز به فاکتور', className: 'bg-slate-100 text-slate-600' }
-}[invoiceWorkflowStatus(list.value)] || { label: 'بدون فاکتور', className: 'bg-slate-100 text-slate-600' }));
-const invoiceSendStatus = computed(() => invoiceSendStatusMeta(list.value?.invoice_send_status));
-const settlementStatus = computed(() => ({
-  UNPAID: { label: 'تسویه‌نشده', className: 'bg-rose-100 text-rose-700' },
-  PARTIAL: { label: 'تسویه جزئی / بیعانه', className: 'bg-amber-100 text-amber-700' },
-  PAID: { label: 'تسویه کامل', className: 'bg-emerald-100 text-emerald-700' }
-}[list.value?.settlement_status] || { label: 'نامشخص', className: 'bg-slate-100 text-slate-600' }));
 
 onMounted(async () => {
   try { list.value = await listStore.fetchDraft(route.params.id); }

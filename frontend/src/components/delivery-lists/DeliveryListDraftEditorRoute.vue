@@ -12,23 +12,19 @@
 
     <div v-else>
       <section class="draft-workspace app-panel overflow-visible">
-        <header class="draft-workspace__header">
-          <div class="flex flex-wrap items-center gap-2">
-            <h2 class="text-lg font-black text-slate-900">{{ isDraft ? 'ایجاد لیست تحویل' : 'ویرایش لیست تحویل' }}</h2>
-            <span class="app-badge" :class="editorStatusMeta.className">{{ editorStatusMeta.label }}</span>
-            <span class="draft-id-badge">
-              {{ isDraft ? `شناسه ${formatNumber(draftId)}` : `شماره لیست ${loadedListNumber || formatNumber(draftId)}`
-              }}
-            </span>
-          </div>
-          <div class="rounded-lg px-3 py-2 text-xs font-bold" :class="saveStatusClass">{{ saveStatusText }}</div>
-        </header>
-
         <div class="draft-information-grid">
           <label class="draft-field draft-field--customer draft-field--row-one-customer">
             <span class="draft-field__label">مشتری</span>
             <div class="draft-customer-control">
-              <input v-model.trim="form.customerName" type="text" maxlength="255"
+              <span v-if="form.customerId && !customerSearchOpen" class="draft-customer-selection">
+                <button type="button" class="draft-customer-selected-name" title="تغییر مشتری"
+                  @click="beginCustomerChange">{{ selectedCustomer?.name || form.customerName }}</button>
+                <small v-if="selectedCustomer?.referrer" class="draft-customer-referrer">
+                   {{ selectedCustomer.referrer }}
+                </small>
+              </span>
+              <input v-show="!form.customerId || customerSearchOpen" ref="customerInputRef"
+                v-model.trim="form.customerName" type="text" maxlength="255"
                 placeholder="نام مشتری را وارد یا انتخاب کنید" autocomplete="off" role="combobox"
                 aria-autocomplete="list" aria-controls="customer-search-results" :aria-expanded="customerSearchOpen"
                 :aria-activedescendant="activeCustomerOptionId" @focus="openCustomerSearch"
@@ -36,10 +32,6 @@
                 @keydown.down.prevent="moveCustomerSelection(1)" @keydown.up.prevent="moveCustomerSelection(-1)"
                 @keydown.enter.prevent="selectHighlightedCustomer"
                 @keydown.escape.prevent="closeCustomerSearchImmediately" />
-              <span v-if="form.customerId && !customerSearchOpen && selectedCustomer?.referrer" class="draft-customer-referrer"
-                :title="`معرف: ${selectedCustomer.referrer}`">
-                معرف: {{ selectedCustomer.referrer }}
-              </span>
               <button type="button" title="ایجاد مشتری جدید" aria-label="ایجاد مشتری جدید"
                 @click="showCustomerModal = true">+</button>
               <button v-if="form.customerId" type="button" class="draft-customer-profile-button"
@@ -85,12 +77,18 @@
             <span class="draft-field__label">ساعت تحویل</span>
             <TimePicker24 v-model="form.deliveryTime" input-class="draft-field__control" />
           </label>
-          <label class="draft-night-before draft-night-before--compact"
-            :class="{ 'draft-night-before--active': form.nightBefore }">
-            <input v-model="form.nightBefore" type="checkbox" />
-            <span class="draft-night-before__switch" aria-hidden="true"><span></span></span>
-            <strong>شب قبل</strong>
-          </label>
+          <div class="draft-list-meta">
+            <label class="draft-night-before draft-night-before--compact"
+              :class="{ 'draft-night-before--active': form.nightBefore }">
+              <input v-model="form.nightBefore" type="checkbox" />
+              <span class="draft-night-before__switch" aria-hidden="true"><span></span></span>
+              <strong>شب قبل</strong>
+            </label>
+            <span class="draft-id-badge">
+              {{ loadedListNumber ? `شماره لیست ${loadedListNumber}` : 'شماره لیست: بعد از تحویل' }}
+            </span>
+            <span class="draft-save-status" :class="saveStatusClass" role="status" aria-live="polite">{{ saveStatusText }}</span>
+          </div>
           <label class="draft-field draft-field--notes draft-field--row-two-notes">
             <span class="draft-field__label">توضیحات کلی لیست</span>
             <input v-model.trim="form.notes" class="draft-field__control" type="text" maxlength="5000"
@@ -481,6 +479,7 @@ const showFinalizeConfirm = ref(false);
 const showCustomerModal = ref(false);
 const customerSearchOpen = ref(false);
 const customerActiveIndex = ref(-1);
+const customerInputRef = ref(null);
 const selectedCustomerFinancial = ref(null);
 const addRowsMenuOpen = ref(false);
 const addRowsMenuRef = ref(null);
@@ -541,13 +540,6 @@ const form = reactive({
 const activeItems = computed(() => form.items.filter((item) => Number(item.product_id) > 0));
 const displayItems = computed(() => form.items);
 const isDraft = computed(() => loadedStatus.value === 'DRAFT');
-const editorStatusMeta = computed(() => ({
-  DRAFT: { label: 'پیش‌نویس', className: 'bg-amber-100 text-amber-700' },
-  DELIVERED: { label: 'تحویل‌شده', className: 'bg-blue-100 text-blue-700' },
-  REMAINING: { label: 'مانده', className: 'bg-orange-100 text-orange-700' },
-  NEEDS_FOLLOW_UP: { label: 'نیاز به پیگیری', className: 'bg-rose-100 text-rose-700' },
-  COMPLETED: { label: 'تکمیل', className: 'bg-emerald-100 text-emerald-700' }
-}[loadedStatus.value] || { label: loadedStatus.value, className: 'bg-slate-100 text-slate-700' }));
 
 const filteredCustomers = computed(() => {
   const query = form.customerName.trim().toLowerCase();
@@ -854,6 +846,14 @@ async function openCustomerProfile() {
   closeCustomerSearchImmediately();
   if (!(await persistDraft())) return toast.error('ذخیره لیست پیش از ورود به صفحه مشتری انجام نشد');
   router.push(`/customer/${form.customerId}`);
+}
+
+function beginCustomerChange() {
+  openCustomerSearch();
+  nextTick(() => {
+    customerInputRef.value?.focus();
+    customerInputRef.value?.select();
+  });
 }
 
 function isExactPhoneMatch(customer) {
@@ -1438,23 +1438,33 @@ function formatSavedTime(value) {
   border-color: #e4dccd;
 }
 
-.draft-workspace__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 1rem 1.25rem;
-  border-bottom: 1px solid #ebe4d7;
-}
-
 .draft-id-badge {
   border: 1px solid #b8ddce;
   border-radius: 999px;
   background: #eaf7f0;
-  padding: .3rem .65rem;
+  padding: .3rem .5rem;
   color: #0f6b53;
-  font-size: .7rem;
+  font-size: .66rem;
   font-weight: 900;
+  white-space: nowrap;
+}
+
+.draft-save-status {
+  border-radius: .55rem;
+  padding: .4rem .5rem;
+  font-size: .66rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.draft-list-meta {
+  grid-column: span 4;
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: .35rem;
 }
 
 .draft-information-grid {
@@ -1478,6 +1488,8 @@ function formatSavedTime(value) {
 .draft-field--customer {
   z-index: 40;
   grid-column: span 3;
+  height: auto;
+  min-height: 3.25rem;
 }
 
 .draft-field--notes {
@@ -1496,11 +1508,9 @@ function formatSavedTime(value) {
 }
 
 .draft-night-before.draft-night-before--compact {
-  grid-column: span 4;
   min-height: 2.75rem;
-  width: 9rem;
-  align-self: center;
-  justify-self: start;
+  width: auto;
+  flex: 0 0 auto;
   justify-content: center;
   padding-inline: .5rem;
 }
@@ -1565,28 +1575,53 @@ function formatSavedTime(value) {
 
 .draft-customer-control {
   display: flex;
-  height: 100%;
+  min-height: 3.25rem;
   align-items: center;
 }
 
 .draft-customer-control input {
   flex: 1 1 auto;
   min-width: 0;
+  min-height: 3.25rem;
+}
+
+.draft-customer-selection {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem .4rem;
+  padding: .35rem .8rem;
+}
+
+.draft-customer-control .draft-customer-selected-name {
+  display: inline;
+  width: auto;
+  height: auto;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
+  color: #1e293b;
+  font-size: .82rem;
+  font-weight: 800;
+  line-height: 1.5;
+  text-align: right;
+  white-space: normal;
 }
 
 .draft-customer-referrer {
-  flex: 0 1 auto;
-  max-width: 9rem;
-  overflow: hidden;
   border: 1px solid #d6e5dc;
   border-radius: .45rem;
   background: #f1f8f3;
-  padding: .3rem .45rem;
+  padding: .2rem .4rem;
   color: #64748b;
   font-size: .64rem;
   font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.4;
+  white-space: normal;
 }
 
 .draft-customer-control button {
@@ -3046,7 +3081,7 @@ function formatSavedTime(value) {
     grid-column: span 2;
   }
 
-  .draft-night-before--compact {
+  .draft-list-meta {
     grid-column: span 4;
   }
 
@@ -3061,18 +3096,13 @@ function formatSavedTime(value) {
 }
 
 @media (max-width: 767px) {
-  .draft-workspace__header {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
   .draft-information-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     padding: 1rem;
   }
 
   .draft-field--row-one-customer,
-  .draft-night-before--compact,
+  .draft-list-meta,
   .draft-field--row-two-notes {
     grid-column: span 2;
   }
