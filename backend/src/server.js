@@ -9,7 +9,12 @@ const authRoutes = require('./routes/authRoutes');
 const invoiceRoutes = require('./routes/invoiceRoutes');
 const customerRoutes = require('./routes/customerRoutes');
 const backupRoutes = require('./routes/backupRoutes');
-const inventoryRoutes = require('./routes/inventoryRoutes');
+const adminRoutes = require('./routes/adminRoutes');
+const productCatalogRoutes = require('./routes/productCatalogRoutes');
+const deliveryListRoutes = require('./routes/deliveryListRoutes');
+const settingsRoutes = require('./routes/settingsRoutes');
+const reportRoutes = require('./routes/reportRoutes');
+const damagedAssetRoutes = require('./routes/damagedAssetRoutes');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -19,10 +24,20 @@ const allowedOrigins = process.env.FRONTEND_URL
   ? [process.env.FRONTEND_URL]
   : ['http://localhost:5173', 'http://127.0.0.1:5173'];
 
+function isLocalDevelopmentOrigin(origin) {
+  if (process.env.NODE_ENV === 'production') return false;
+  try {
+    const url = new URL(origin);
+    return url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
 app.use(cors({
   origin: (origin, callback) => {
     if (!origin) return callback(null, true);
-    if (allowedOrigins.includes(origin)) return callback(null, true);
+    if (allowedOrigins.includes(origin) || isLocalDevelopmentOrigin(origin)) return callback(null, true);
     callback(new Error('Not allowed by CORS'));
   },
   credentials: true
@@ -32,7 +47,8 @@ app.use(express.urlencoded({ extended: true }));
 
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 10,
+  max: Number(process.env.AUTH_RATE_LIMIT_MAX || 30),
+  skipSuccessfulRequests: true,
   standardHeaders: true,
   legacyHeaders: false,
   message: { message: 'تعداد درخواست‌های ورود بیش از حد مجاز. لطفاً بعداً دوباره تلاش کنید.' }
@@ -40,18 +56,24 @@ const authLimiter = rateLimit({
 
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 500,
+  max: Number(process.env.API_RATE_LIMIT_MAX || 3000),
   standardHeaders: true,
   legacyHeaders: false,
   message: { message: 'تعداد درخواست‌ها بیش از حد مجاز.' }
 });
 
 // Routes
-app.use('/api/auth', authLimiter, authRoutes);
+app.use('/api/auth/login', authLimiter);
+app.use('/api/auth', apiLimiter, authRoutes);
 app.use('/api/invoices', apiLimiter, invoiceRoutes);
 app.use('/api/customers', apiLimiter, customerRoutes);
 app.use('/api/backups', apiLimiter, backupRoutes);
-app.use('/api/inventory', apiLimiter, inventoryRoutes);
+app.use('/api/admins', apiLimiter, adminRoutes);
+app.use('/api/products', apiLimiter, productCatalogRoutes);
+app.use('/api/delivery-lists', apiLimiter, deliveryListRoutes);
+app.use('/api/settings', apiLimiter, settingsRoutes);
+app.use('/api/reports', apiLimiter, reportRoutes);
+app.use('/api/damaged-assets', apiLimiter, damagedAssetRoutes);
 
 // Health check
 app.get('/api/health', (req, res) => {

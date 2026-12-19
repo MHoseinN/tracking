@@ -1,188 +1,150 @@
 <template>
-  <div class="app-shell" :class="shellClassNames">
-    <SidebarNavigation :nav-groups="navGroups" :open-groups="openGroups" @toggle-sidebar="toggleSidebar"
-      @toggle-group="toggleGroup" @navigate="navigateTo" />
+  <div class="app-shell app-shell--top-nav">
+    <header class="top-nav" @keydown.esc="closeMenus">
+      <button v-if="menuOpen || accountMenuOpen" class="top-nav__backdrop" type="button"
+        aria-label="بستن فهرست" @click="closeMenus" />
 
-    <header class="app-shell__header z-[50]">
-      <div class="flex h-full flex-col justify-center gap-4 px-4 lg:px-6">
-        <div class="flex flex-col gap-4 xl:flex-row xl:items-center justify-between">
-          <GlobalSearch />
-          <HeaderActions />
+      <div class="top-nav__inner">
+        <button class="top-nav__brand" type="button" aria-label="خانه" @click="navigateTo('/home')">
+          <img class="top-nav__brand-image" src="/brand-logo.png" alt="لوگوی موسسه الهدی" />
+        </button>
+
+        <nav class="top-nav__links" aria-label="بخش‌های اصلی">
+          <button v-for="item in primaryNavigation" :key="item.to" type="button" class="top-nav__link"
+            :class="{ 'top-nav__link--active': isActive(item.to) }"
+            :aria-current="isActive(item.to) ? 'page' : undefined" @click="navigateTo(item.to)">
+            {{ item.label }}
+          </button>
+        </nav>
+
+        <div class="top-nav__services" @pointerenter="onServicesPointerEnter"
+          @pointerleave="onServicesPointerLeave" @focusout="onServicesFocusOut">
+          <button type="button" class="top-nav__menu-trigger" :aria-expanded="menuOpen"
+            aria-controls="top-nav-menu" aria-haspopup="menu" @click="menuOpen = true">
+            <span>خدمات</span>
+            <svg class="top-nav__menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </button>
+          <div v-if="menuOpen" id="top-nav-menu" class="top-nav__menu" role="menu" aria-label="خدمات">
+            <button v-for="item in primaryNavigation" :key="'mobile-' + item.to" type="button"
+              class="top-nav__menu-item top-nav__menu-item--mobile" role="menuitem"
+              :aria-current="isActive(item.to) ? 'page' : undefined" @click="navigateTo(item.to)">
+              {{ item.label }}
+            </button>
+            <button v-for="item in additionalNavigation" :key="item.to" type="button"
+              class="top-nav__menu-item" role="menuitem"
+              :aria-current="route.path === item.to ? 'page' : undefined" @click="navigateTo(item.to)">
+              {{ item.label }}
+            </button>
+          </div>
+        </div>
+
+        <div class="top-nav__tools">
+          <div class="top-nav__search"><GlobalSearch /></div>
+          <div class="top-nav__account-wrap" @focusout="onAccountFocusOut">
+            <button class="top-nav__account" type="button" :aria-expanded="accountMenuOpen"
+              aria-controls="top-nav-account-menu" aria-haspopup="menu" @click="toggleAccountMenu">
+              <span class="top-nav__account-name">{{ displayName }}</span>
+              <svg class="top-nav__account-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                <circle cx="12" cy="8" r="3.5" stroke-width="1.8" />
+                <path d="M5 20a7 7 0 0 1 14 0" stroke-linecap="round" stroke-width="1.8" />
+              </svg>
+            </button>
+            <div v-if="accountMenuOpen" id="top-nav-account-menu" class="top-nav__account-menu" role="menu" aria-label="حساب کاربری">
+              <button type="button" role="menuitem" @click="navigateTo('/profile')">پروفایل من</button>
+              <button type="button" class="top-nav__account-logout" role="menuitem" @click="handleLogout">خروج از حساب</button>
+            </div>
+          </div>
         </div>
       </div>
     </header>
 
-    <aside class="app-shell__actions" :class="{ 'app-shell__actions--collapsed': actionsCollapsed }">
-      <div class="flex h-full flex-col gap-3" :class="actionsCollapsed ? 'justify-start py-3' : 'p-4'">
-        <div class="flex items-center px-2 gap-5 app-shell__actions-header" :class="actionsCollapsed ? '' : ''">
-          <div>
-            <button type="button" class="app-shell__toggle" @click="toggleSidebar('actions')">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                stroke-linecap="round" stroke-linejoin="round">
-                <rect x="3" y="4" width="18" height="16" rx="2.5" />
-                <path d="M9 4v16" />
-              </svg>
-            </button>
-          </div>
-          <div :class="actionsCollapsed ? 'hidden' : ''">
-            <h1>عملیات</h1>
-          </div>
-        </div>
-
-        <div class="min-h-0 overflow-y-auto scrollbar-hide">
-          <div id="app-shell-actions" class="flex flex-col gap-2 w-full h-full app-shell__actions-content"></div>
-        </div>
-      </div>
-    </aside>
-
     <main class="app-shell__main scrollbar-hide">
-      <div class="min-h-full space-y-5 p-4">
-        <div v-if="contentReady">
-          <slot />
-        </div>
+      <div class="app-shell__content">
+        <slot />
       </div>
     </main>
   </div>
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
-import { useRouter, useRoute } from 'vue-router';
+import { computed, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import GlobalSearch from '../components/GlobalSearch.vue';
-import HeaderActions from '../components/HeaderActions.vue';
-import SidebarNavigation from '../components/SidebarNavigation.vue';
+import { useAuthStore } from '../stores/authStore';
 
-defineProps({
-  title: { type: String, required: true },
-  subtitle: { type: String, default: '' }
-});
-
-const router = useRouter();
 const route = useRoute();
+const router = useRouter();
+const authStore = useAuthStore();
+const menuOpen = ref(false);
+const accountMenuOpen = ref(false);
 
-const navCollapsed = ref(false);
-const actionsCollapsed = ref(false);
-const contentReady = ref(false);
-
-
-const showProfileClicked = ref(false);
-
-const navGroups = [
-  {
-    key: 'home',
-    label: 'خانه',
-    to: '/home',
-    icon: ['M3 10.5 12 3l9 7.5', 'M5.25 9.75v10.5h13.5V9.75', 'M9.75 20.25v-6h4.5v6'],
-    items: []
-  },
-  {
-    key: 'accounts',
-    label: 'حساب',
-    to: '/accounts',
-    icon: ["M12 6v12m-3-2.818.879.659c1.171.879 3.07.879 4.242 0 1.172-.879 1.172-2.303 0-3.182C13.536 12.219 12.768 12 12 12c-.725 0-1.45-.22-2.003-.659-1.106-.879-1.106-2.303 0-3.182s2.9-.879 4.006 0l.415.33M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"],
-    items: [
-      { key: 'accounts', label: 'مدیریت حساب‌ها', to: '/accounts' },
-      { key: 'reports', label: 'آمار', to: '/reports' }
-    ]
-  },
-  {
-    key: 'customers',
-    label: 'کاربران',
-    to: '/users',
-    icon: ['M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 0 1 8.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0 1 11.964-3.07M12 6.375a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0Zm8.25 2.25a2.625 2.625 0 1 1-5.25 0 2.625 2.625 0 0 1 5.25 0Z'],
-    items: [
-      { key: 'users', label: 'مدیریت کاربران', to: '/users' }
-    ]
-  },
-  {
-    key: 'inventory',
-    label: 'رزرو',
-    to: '/inventory',
-    icon: ['M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5m-9-6h.008v.008H12v-.008ZM12 15h.008v.008H12V15Zm0 2.25h.008v.008H12v-.008ZM9.75 15h.008v.008H9.75V15Zm0 2.25h.008v.008H9.75v-.008ZM7.5 15h.008v.008H7.5V15Zm0 2.25h.008v.008H7.5v-.008Zm6.75-4.5h.008v.008h-.008v-.008Zm0 2.25h.008v.008h-.008V15Zm0 2.25h.008v.008h-.008v-.008Zm2.25-4.5h.008v.008H16.5v-.008Zm0 2.25h.008v.008H16.5V15Z'],
-    items: [
-      { key: 'dashInventory', label: 'داشبورد رزرو', to: '/inventory' },
-      { key: 'inventory-new', label: 'سبد رزرو', to: '/inventory/reservations/new' },
-      { key: 'inventory-active', label: 'رزروهای فعال', to: '/inventory/reservations/active' }
-    ]
-  },
-  {
-    key: 'products',
-    label: 'محصولات',
-    to: '/products',
-    icon: ['m21 7.5-9-5.25L3 7.5m18 0-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9'],
-    items: [
-      { key: 'inventory-manage', label: 'مدیریت محصولات', to: '/products' }
-    ]
-  }
+const primaryNavigation = [
+  { label: 'خانه', to: '/home' },
+  { label: 'لیست‌ها', to: '/lists' },
+  { label: 'مشتریان', to: '/users' },
+  { label: 'محصولات', to: '/products' }
 ];
 
-const createClosedGroups = () => ({
-  accounts: false,
-  customers: false,
-  inventory: false,
-  products: false
-});
+const additionalNavigation = computed(() => [
+  { label: 'اموال خسارتی', to: '/damaged-assets', roles: ['MANAGER', 'ADMIN'] },
+  { label: 'تعمیرکننده‌ها', to: '/damaged-assets/repairers', roles: ['MANAGER', 'ADMIN'] },
+  { label: 'مدیریت محصولات', to: '/products/manage' },
+  { label: 'ادمین‌ها', to: '/admins', roles: ['MANAGER'] },
+  { label: 'تنظیمات', to: '/settings', roles: ['MANAGER'] }
+].filter((item) => !item.roles || item.roles.includes(authStore.user?.role)));
 
-const openGroups = ref(createClosedGroups());
+const displayName = computed(() => authStore.user?.display_name
+  || [authStore.user?.first_name, authStore.user?.last_name].filter(Boolean).join(' ')
+  || authStore.user?.username
+  || 'حساب کاربری');
 
-const shellClassNames = computed(() => ({
-  'app-shell--nav-collapsed': navCollapsed.value,
-  'app-shell--actions-collapsed': actionsCollapsed.value
-}));
-
-function showProfile() {
-  showProfileClicked.value = !showProfileClicked.value;
-}
-
-function toggleGroup(key) {
-  if (navCollapsed.value) return;
-
-  const nextState = !openGroups.value[key];
-  openGroups.value = createClosedGroups();
-  openGroups.value[key] = nextState;
-}
-
-function syncOpenGroupWithRoute() {
-  const nextState = createClosedGroups();
-
-  if (route.path === '/reports' || route.path === '/accounts') {
-    nextState.accounts = true;
-  } else if (route.path === '/users' || route.path.startsWith('/customer/')) {
-    nextState.customers = true;
-  } else if (route.path === '/inventory' || route.path === '/inventory/reservations/new' || route.path === '/inventory/reservations/active') {
-    nextState.inventory = true;
-  } else if (route.path === '/products') {
-    nextState.products = true;
-  }
-
-  openGroups.value = nextState;
-}
-
-function toggleSidebar(sidebar) {
-  if (sidebar === 'nav') {
-    navCollapsed.value = !navCollapsed.value;
-    return;
-  }
-
-  actionsCollapsed.value = !actionsCollapsed.value;
+function isActive(path) {
+  if (path === '/home') return route.path === path;
+  return route.path === path || route.path.startsWith(path + '/');
 }
 
 function navigateTo(path) {
-  if (!path || route.path === path) return;
-  router.push(path);
+  closeMenus();
+  if (route.path !== path) router.push(path);
 }
 
-watch(() => route.path, syncOpenGroupWithRoute, { immediate: true });
+function handleLogout() {
+  closeMenus();
+  authStore.logout();
+  router.replace({ name: 'Login' });
+}
 
-onMounted(async () => {
-  await nextTick();
-  contentReady.value = true;
-});
+function closeMenus() {
+  menuOpen.value = false;
+  accountMenuOpen.value = false;
+}
 
-watch(() => route.fullPath, async () => {
-  contentReady.value = false;
-  await nextTick();
-  contentReady.value = true;
-});
+function toggleAccountMenu() {
+  menuOpen.value = false;
+  accountMenuOpen.value = !accountMenuOpen.value;
+}
 
+function onAccountFocusOut(event) {
+  if (!event.currentTarget.contains(event.relatedTarget)) accountMenuOpen.value = false;
+}
+
+function onServicesPointerEnter(event) {
+  if (event.pointerType === 'mouse') {
+    accountMenuOpen.value = false;
+    menuOpen.value = true;
+  }
+}
+
+function onServicesPointerLeave(event) {
+  if (event.pointerType === 'mouse') menuOpen.value = false;
+}
+
+function onServicesFocusOut(event) {
+  if (!event.currentTarget.contains(event.relatedTarget)) menuOpen.value = false;
+}
+
+watch(() => route.fullPath, closeMenus);
 </script>

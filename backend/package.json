@@ -6,6 +6,8 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
+    "test": "node --test test/databaseMigrations.test.js test/adminRoles.test.js test/productCatalog.test.js test/deliveryListDrafts.test.js test/damagedAssets.test.js",
+    "verify:schema": "node scripts/verifyDatabaseSchema.js",
     "backup": "node scripts/backupDatabase.js",
     "restore": "node scripts/restoreBackup.js",
     "schedule-backup": "..\\install-weekly-backup.bat",
@@ -20,7 +22,9 @@
     "express-rate-limit": "^8.3.2",
     "express-validator": "^7.0.1",
     "jsonwebtoken": "^9.0.2",
-    "persian-date": "^1.1.0"
+    "pdfkit": "^0.20.1",
+    "persian-date": "^1.1.0",
+    "vazirmatn": "^33.0.3"
   },
   "devDependencies": {
     "nodemon": "^3.0.1"

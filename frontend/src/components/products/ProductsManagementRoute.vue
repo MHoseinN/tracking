@@ -1,39 +1,34 @@
 <template>
   <div>
-    <Teleport to="#app-shell-actions">
-      <button type="button" @click="openProductModal()" class="app-button-primary w-full">افزودن محصول</button>
-      <button type="button" @click="openCategoryModal()" class="app-button-primary w-full">افزودن دسته‌بندی</button>
-      <button type="button" :disabled="!selectedCategoryObject" @click="openCategoryModal(selectedCategoryObject)"
-        class="app-button-secondary w-ful disabled:opacity-50">ویرایش ‌دسته‌بندی</button>
-      <button type="button" :disabled="!selectedCategoryObject"
-        @click="openCategoryModal({ parent_id: selectedCategoryObject?.id || null })"
-        class="app-button-secondary w-full disabled:opacity-50">افزودن زیرشاخه</button>
-      <button type="button" :disabled="!selectedCategoryObject" @click="showDeleteCategoryModal = true"
-        class="app-button-secondary w-full border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 focus:ring-rose-100 disabled:opacity-50">حذف
-        دسته</button>
-      <button type="button" class="app-button-secondary w-full" @click="router.push('/inventory')">بازگشت به
-        رزرو</button>
-    </Teleport>
+    <AppRouteHeader>
+      <AppButton variant="secondary" block @click="router.push('/products')">بازگشت</AppButton>
+      <AppButton variant="primary" block @click="openProductModal()">افزودن محصول</AppButton>
+      <AppButton variant="primary" block @click="openCategoryModal()">افزودن دسته‌بندی</AppButton>
+      <AppButton variant="secondary" block :disabled="!selectedCategoryObject" @click="openCategoryModal(selectedCategoryObject)">ویرایش دسته‌بندی</AppButton>
+      <AppButton variant="secondary" block :disabled="!selectedCategoryObject" @click="openCategoryModal({ parent_id: selectedCategoryObject?.id || null })">افزودن زیرشاخه</AppButton>
+      <AppButton variant="danger" block :disabled="!selectedCategoryObject" @click="showDeleteCategoryModal = true">حذف دسته</AppButton>
+    </AppRouteHeader>
 
-    <div class="grid items-start gap-2 grid-cols-[250px_minmax(0,1fr)]">
+    <div class="grid items-start gap-4 xl:grid-cols-[230px_minmax(0,1fr)]">
       <ProductCatalogSidebar :category-tree="categoryTree" :selected-category-id="selectedCategoryId"
         @select="selectedCategoryId = $event" />
 
       <section ref="tableSectionRef" class="space-y-6">
         <ProductCatalogList :category-name="selectedCategoryObject?.name" :search-query="productSearch"
-          :products="paginatedItems" :loading="inventoryStore.loading" :total-rows="totalRows"
+          :products="paginatedItems" :loading="catalogStore.loading" editable :total-rows="totalRows"
           :row-start-index="rowStartIndex" :page-size="pageSize" :page-size-options="pageSizeOptions"
           :current-page="currentPage" :total-pages="totalPages" :visible-page-numbers="visiblePageNumbers"
-          @update:search-query="productSearch = $event" @update:page-size="pageSize = $event"
+          @update:search-query="productSearch = $event"
+          @update:page-size="pageSize = $event"
           @go-to-page="goToPage" @edit="openProductModal" @delete="openDeleteProduct" />
       </section>
     </div>
 
-    <InventoryCategoryModal :is-open="showCategoryModal" :category="selectedCategoryForModal"
+    <ProductCategoryModal :is-open="showCategoryModal" :category="selectedCategoryForModal"
       :categories="flatCategoryOptions" :saving="savingCategory" @close="closeCategoryModal"
       @save="handleSaveCategory" />
 
-    <InventoryProductModal :is-open="showProductModal" :product="selectedProduct" :categories="flatCategoryOptions"
+    <ProductFormModal :is-open="showProductModal" :product="selectedProduct" :categories="flatCategoryOptions"
       :saving="savingProduct" @close="closeProductModal" @save="handleSaveProduct" />
 
     <ConfirmModal :is-open="showDeleteCategoryModal" title="حذف دسته‌بندی"
@@ -50,23 +45,25 @@
 </template>
 
 <script setup>
+import AppRouteHeader from '../ui/AppRouteHeader.vue';
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useToast } from 'vue-toastification';
 import ConfirmModal from '../ConfirmModal.vue';
-import InventoryCategoryModal from '../InventoryCategoryModal.vue';
-import InventoryProductModal from '../InventoryProductModal.vue';
+import AppButton from '../ui/AppButton.vue';
+import ProductCategoryModal from './ProductCategoryModal.vue';
+import ProductFormModal from './ProductFormModal.vue';
 import UndoBar from '../UndoBar.vue';
 import ProductCatalogList from './ProductCatalogList.vue';
 import ProductCatalogSidebar from './ProductCatalogSidebar.vue';
-import { useInventoryStore } from '../../stores/inventoryStore';
+import { useProductCatalogStore } from '../../stores/productCatalogStore';
 import { usePaginatedList } from '../../composables/usePaginatedList';
 import { useUndoAction } from '../../composables/useUndoAction';
 import { useProductCatalogActions } from '../../composables/useProductCatalogActions';
 
-const router = useRouter();
 const toast = useToast();
-const inventoryStore = useInventoryStore();
+const router = useRouter();
+const catalogStore = useProductCatalogStore();
 
 const productSearch = ref('');
 const selectedCategoryId = ref(null);
@@ -76,8 +73,8 @@ onMounted(async () => {
   await loadData();
 });
 
-const categoryTree = computed(() => inventoryStore.lookups.category_tree || []);
-const selectedCategoryObject = computed(() => inventoryStore.lookups.categories.find((item) => String(item.id) === String(selectedCategoryId.value)) || null);
+const categoryTree = computed(() => catalogStore.categoryTree || []);
+const selectedCategoryObject = computed(() => catalogStore.categories.find((item) => String(item.id) === String(selectedCategoryId.value)) || null);
 const flatCategoryOptions = computed(() => {
   const result = [];
   const walk = (nodes, depth = 0) => {
@@ -97,7 +94,7 @@ const flatCategoryOptions = computed(() => {
 
 const visibleProducts = computed(() => {
   const query = productSearch.value.trim().toLowerCase();
-  return inventoryStore.productsForInventory.filter((product) => {
+  return catalogStore.products.filter((product) => {
     const matchesSearch = !query
       || String(product.name || '').toLowerCase().includes(query)
       || String(product.category_name || '').toLowerCase().includes(query);
@@ -108,7 +105,6 @@ const visibleProducts = computed(() => {
     return matchesSearch && matchesCategory;
   });
 });
-
 const {
   currentPage,
   pageSize,
@@ -136,18 +132,18 @@ const {
   deleteProductMessage, openCategoryModal, closeCategoryModal, openProductModal,
   closeProductModal, openDeleteProduct, handleSaveCategory, handleSaveProduct,
   handleDeleteCategory, handleDeleteProduct
-} = useProductCatalogActions({ inventoryStore, toast, reloadData: loadData, selectedCategoryId, showUndo });
+} = useProductCatalogActions({ catalogStore, toast, reloadData: loadData, selectedCategoryId, showUndo });
 
 async function loadData() {
   try {
-    await Promise.all([inventoryStore.fetchLookups(), inventoryStore.fetchDashboard()]);
+    await catalogStore.fetchCatalog();
   } catch (_error) {
-    toast.error(inventoryStore.error || 'خطا در دریافت اطلاعات مدیریت محصول');
+    toast.error(catalogStore.error || 'خطا در دریافت اطلاعات مدیریت محصول');
   }
 }
 
 function isCategoryDescendant(categoryId, selectedId) {
-  const categories = inventoryStore.lookups.categories;
+  const categories = catalogStore.categories;
   let current = categories.find((item) => String(item.id) === String(categoryId));
   while (current?.parent_id) {
     if (String(current.parent_id) === String(selectedId)) return true;

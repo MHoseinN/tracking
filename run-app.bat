@@ -18,6 +18,6 @@ if not exist "%FRONTEND%\node_modules" (
 )
 
 start "Tracking Backend" cmd /k "cd /d ""%BACKEND%"" && npm start"
-start "Tracking Frontend" cmd /k "cd /d ""%FRONTEND%"" && npm run dev"
+start "Tracking Frontend" cmd /k "cd /d ""%FRONTEND%"" && npm run dev -- --host 0.0.0.0"
 
 endlocal

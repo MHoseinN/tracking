@@ -1,12 +1,13 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import { useAuthStore } from './stores/authStore';
 import { usePermissions } from './composables/usePermissions';
+import Login from './pages/Login.vue';
 
 const routes = [
   {
     path: '/login',
     name: 'Login',
-    component: () => import('./pages/Login.vue'),
+    component: Login,
     meta: { requiresAuth: false }
   },
   {
@@ -16,17 +17,6 @@ const routes = [
     meta: {
       requiresAuth: true,
       title: 'خانه',
-      subtitle: 'نمای کلی سیستم، آمار تجمیعی و دسترسی سریع به بخش‌های اصلی را از اینجا ببین'
-    }
-  },
-  {
-    path: '/accounts',
-    name: 'Accounts',
-    component: () => import('./components/dashboard/AccountsRoute.vue'),
-    meta: {
-      requiresAuth: true,
-      title: 'حساب‌ها',
-      subtitle: 'فهرست حساب‌ها، فیلترها و عملیات روزانه را در این صفحه مستقل مدیریت کن'
     }
   },
   {
@@ -35,20 +25,9 @@ const routes = [
     component: () => import('./components/customers/CustomerDetailRoute.vue'),
     meta: {
       requiresAuth: true,
-      title: 'صفحه مشتری',
-      subtitle: 'جزئیات مشتری، حساب‌ها و عملیات مرتبط را بدون ترک شِل اصلی مدیریت کن'
+      title: 'جزئیات مشتری',
     },
     props: true
-  },
-  {
-    path: '/reports',
-    name: 'Reports',
-    component: () => import('./components/reports/ReportsRoute.vue'),
-    meta: {
-      requiresAuth: true,
-      title: 'آمار',
-      subtitle: 'روند درآمد، تعداد فاکتورها و عملکرد مشتری‌ها را در نماهای تحلیلی یکپارچه مرور کن'
-    }
   },
   {
     path: '/users',
@@ -56,55 +35,99 @@ const routes = [
     component: () => import('./components/users/UsersManagementRoute.vue'),
     meta: {
       requiresAuth: true,
-      title: 'مدیریت کاربران',
-      subtitle: 'فهرست مشتری‌ها، وضعیت حساب و عملیات سریع مرتبط با کاربران را یکجا مدیریت کن'
-    }
-  },
-  {
-    path: '/inventory',
-    name: 'InventoryManagement',
-    component: () => import('./components/inventory/InventoryManagementRoute.vue'),
-    meta: {
-      requiresAuth: true,
-      title: 'مدیریت رزرو',
-      subtitle: 'وضعیت موجودی، رزروهای فعال و عملیات روزمره انبار را در یک صفحه مرکزی مدیریت کن'
+      title: 'مشتریان',
     }
   },
   {
     path: '/products',
+    name: 'ProductsCatalog',
+    component: () => import('./components/products/ProductsCatalogRoute.vue'),
+    meta: {
+      requiresAuth: true,
+      title: 'محصولات',
+    }
+  },
+  {
+    path: '/products/manage',
     name: 'ProductsManagement',
     component: () => import('./components/products/ProductsManagementRoute.vue'),
     meta: {
       requiresAuth: true,
       title: 'مدیریت محصولات',
-      subtitle: 'ساختار دسته‌بندی، موجودی و ویرایش محصولات را در همین نمای ثابت انجام بده'
     }
   },
   {
-    path: '/inventory/manage',
-    name: 'LegacyInventoryProductManagement',
+    path: '/profile',
+    name: 'Profile',
+    component: () => import('./components/profile/ProfileRoute.vue'),
+    meta: {
+      requiresAuth: true,
+      title: 'پروفایل من',
+    }
+  },
+  {
+    path: '/damaged-assets',
+    name: 'DamagedAssets',
+    component: () => import('./components/damaged-assets/DamagedAssetsRoute.vue'),
+    meta: { requiresAuth: true, roles: ['MANAGER', 'ADMIN'], title: 'اموال خسارتی' }
+  },
+  {
+    path: '/damaged-assets/repairers',
+    name: 'Repairers',
+    component: () => import('./components/damaged-assets/RepairersRoute.vue'),
+    meta: { requiresAuth: true, roles: ['MANAGER', 'ADMIN'], title: 'تعمیرکننده‌ها و پرداخت‌ها' }
+  },
+  {
+    path: '/lists',
+    name: 'DeliveryListDrafts',
+    component: () => import('./components/delivery-lists/DeliveryListDraftsRoute.vue'),
+    meta: {
+      requiresAuth: true,
+      title: ' لیست‌ها',
+    }
+  },
+  {
+    path: '/lists/:id/edit',
+    name: 'DeliveryListDraftEditor',
+    component: () => import('./components/delivery-lists/DeliveryListDraftEditorRoute.vue'),
+    meta: {
+      requiresAuth: true,
+      title: 'ایجاد و ویرایش لیست',
+    }
+  },
+  {
+    path: '/lists/:id',
+    name: 'DeliveryListDetail',
+    component: () => import('./components/delivery-lists/DeliveryListDetailRoute.vue'),
+    meta: {
+      requiresAuth: true,
+      title: 'جزئیات لیست',
+    }
+  },
+  {
+    path: '/admins',
+    name: 'AdminsManagement',
+    component: () => import('./components/admins/AdminsManagementRoute.vue'),
+    meta: {
+      requiresAuth: true,
+      roles: ['MANAGER'],
+      title: 'ادمین‌ها',
+    }
+  },
+  {
+    path: '/settings',
+    name: 'Settings',
+    component: () => import('./components/settings/SettingsRoute.vue'),
+    meta: {
+      requiresAuth: true,
+      roles: ['MANAGER'],
+      title: 'تنظیمات',
+    }
+  },
+  {
+    path: '/inventory/:pathMatch(.*)*',
     redirect: '/products',
     meta: { requiresAuth: true }
-  },
-  {
-    path: '/inventory/reservations/new',
-    name: 'InventoryReservationBuilder',
-    component: () => import('./components/inventory/InventoryReservationBuilderRoute.vue'),
-    meta: {
-      requiresAuth: true,
-      title: 'سبد رزرو',
-      subtitle: 'رزرو تازه را مرحله‌به‌مرحله بساز و بدون خروج از شِل، اقلام را نهایی کن'
-    }
-  },
-  {
-    path: '/inventory/reservations/active',
-    name: 'InventoryReservedProducts',
-    component: () => import('./components/inventory/InventoryReservedProductsRoute.vue'),
-    meta: {
-      requiresAuth: true,
-      title: 'رزروهای فعال',
-      subtitle: 'رزروهای جاری، آزادسازی و ویرایش را در پنل اصلی دنبال کن'
-    }
   },
   {
     path: '/',
@@ -122,8 +145,14 @@ const router = createRouter({
 });
 
 // Navigation guard: protect authenticated routes
-router.beforeEach((to, from, next) => {
+router.beforeEach(async (to, from, next) => {
   const authStore = useAuthStore();
+  authStore.checkAuth();
+
+  if (authStore.isAuthenticated && !authStore.sessionValidated) {
+    await authStore.refreshCurrentUser();
+  }
+
   const { canAccess } = usePermissions();
 
   if (to.meta.requiresAuth && !authStore.isAuthenticated) {

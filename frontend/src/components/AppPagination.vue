@@ -1,54 +1,40 @@
 <template>
-  <div v-if="totalRows > 0" class="app-pagination sticky z-20">
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-8">
-      <div>
-        <p class="text-sm text-slate-500">
-          نمایش
-          <span class="font-semibold text-slate-800">{{ (rowStartIndex + 1).toLocaleString('fa-IR') }}</span>
-          تا
-          <span class="font-semibold text-slate-800">{{ Math.min(rowStartIndex + pageSize,
-            totalRows).toLocaleString('fa-IR') }}</span>
-          از
-          <span class="font-semibold text-slate-800">{{ totalRows.toLocaleString('fa-IR') }}</span>
-        </p>
-        <p class="mt-1 text-xs font-semibold text-slate-500">
-          صفحه فعلی: {{ currentPage.toLocaleString('fa-IR') }} از {{ totalPages.toLocaleString('fa-IR') }}
-        </p>
-      </div>
+  <div v-if="totalRows > 0" class="app-pagination">
+    <p class="app-pagination__summary">
+      نمایش <strong>{{ (rowStartIndex + 1).toLocaleString('fa-IR') }}</strong>
+      تا <strong>{{ Math.min(rowStartIndex + pageSize, totalRows).toLocaleString('fa-IR') }}</strong>
+      از <strong>{{ totalRows.toLocaleString('fa-IR') }}</strong>
+    </p>
 
-      <div class="flex items-center gap-3">
-        <div class="flex items-center gap-2 text-sm text-gray-500">
-          <CustomSelect :model-value="pageSize" :options="pageSizeOptions"
-            trigger-class="min-w-[95px] rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm shadow-sm transition hover:border-gray-300 hover:shadow-md"
-            @update:model-value="$emit('update:page-size', Number($event))" />
-        </div>
-      </div>
-    </div>
+    <nav class="app-pagination__pages" aria-label="صفحه‌بندی جدول">
+      <button type="button" class="app-pagination-button" :disabled="currentPage === 1"
+        aria-label="صفحه قبلی" @click="$emit('go-to-page', currentPage - 1)">«</button>
+      <template v-for="item in paginationItems" :key="String(item)">
+        <span v-if="item === 'ellipsis-start' || item === 'ellipsis-end'" class="px-1 text-slate-400">…</span>
+        <button v-else type="button" class="app-pagination-button"
+          :class="item === currentPage ? 'app-pagination-button--active' : ''"
+          :aria-current="item === currentPage ? 'page' : undefined" @click="$emit('go-to-page', item)">
+          {{ item.toLocaleString('fa-IR') }}
+        </button>
+      </template>
+      <button type="button" class="app-pagination-button" :disabled="currentPage === totalPages"
+        aria-label="صفحه بعدی" @click="$emit('go-to-page', currentPage + 1)">»</button>
+    </nav>
 
-    <div class="flex flex-wrap items-center justify-center gap-2">
-      <button @click="$emit('go-to-page', currentPage - 1)" :disabled="currentPage === 1" class="app-pagination-button">
-        قبلی
-      </button>
-
-      <button v-for="page in visiblePageNumbers" :key="page" @click="$emit('go-to-page', page)" :class="page === currentPage
-        ? ' bg-blue-700 text-white shadow-lg shadow-blue-600/30 ring-2 ring-blue-200'
-        : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'" class="app-pagination-button"
-        :aria-current="page === currentPage ? 'page' : null">
-        {{ page.toLocaleString('fa-IR') }}
-      </button>
-
-      <button @click="$emit('go-to-page', currentPage + 1)" :disabled="currentPage === totalPages"
-        class="app-pagination-button">
-        بعدی
-      </button>
+    <div class="app-pagination__size">
+      <span>تعداد در صفحه</span>
+      <CustomSelect :model-value="pageSize" :options="pageSizeOptions"
+        trigger-class="h-10 min-w-[76px] rounded-lg border border-stone-300 bg-white px-3 text-sm transition hover:border-emerald-700 focus:ring-4 focus:ring-emerald-100"
+        @update:model-value="$emit('update:page-size', Number($event))" />
     </div>
   </div>
 </template>
 
 <script setup>
+import { computed } from 'vue';
 import CustomSelect from './CustomSelect.vue';
 
-defineProps({
+const props = defineProps({
   totalRows: { type: Number, required: true },
   rowStartIndex: { type: Number, required: true },
   pageSize: { type: Number, required: true },
@@ -59,4 +45,17 @@ defineProps({
 });
 
 defineEmits(['update:page-size', 'go-to-page']);
+
+const paginationItems = computed(() => {
+  if (props.totalPages <= 7) return Array.from({ length: props.totalPages }, (_, index) => index + 1);
+  const pages = new Set([1, props.totalPages, props.currentPage - 1, props.currentPage, props.currentPage + 1]);
+  const sorted = [...pages].filter((page) => page >= 1 && page <= props.totalPages).sort((a, b) => a - b);
+  const items = [];
+  sorted.forEach((page, index) => {
+    const previous = sorted[index - 1];
+    if (previous && page - previous > 1) items.push(index === 1 ? 'ellipsis-start' : 'ellipsis-end');
+    items.push(page);
+  });
+  return items;
+});
 </script>

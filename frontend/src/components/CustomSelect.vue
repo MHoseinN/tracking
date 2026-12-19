@@ -12,8 +12,8 @@
     </button>
 
     <Teleport to="body">
-      <div v-if="isOpen" class="fixed inset-0 z-[140]" @click="closeDropdown">
-        <div class="fixed z-[141] -mt-2 overflow-hidden rounded-lg border border-gray-200 bg-white shadow-xl"
+      <div v-if="isOpen" class="fixed inset-0 z-[240]" @click="closeDropdown">
+        <div ref="dropdownRef" class="fixed z-[241] overflow-hidden rounded-lg border border-gray-200 bg-white shadow-xl"
           :style="dropdownStyle" @click.stop>
           <div class="overflow-y-auto p-1 flex flex-col gap-2" :style="{ maxHeight: dropdownStyle.maxHeight }">
             <button v-for="option in normalizedOptions" :key="String(option.value)" type="button"
@@ -21,7 +21,7 @@
               :class="optionClasses(option)" @click="selectOption(option)">
               <span class="truncate">{{ option.label }}</span>
               <span v-if="isSelected(option)"
-                class="inline-flex h-5 w-5 items-center justify-center rounded-lg bg-blue-100 text-blue-600">
+                class="inline-flex h-5 w-5 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
                 <svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
                 </svg>
@@ -53,6 +53,7 @@ const emit = defineEmits(['update:modelValue', 'change']);
 
 const rootRef = ref(null);
 const triggerRef = ref(null);
+const dropdownRef = ref(null);
 const isOpen = ref(false);
 const dropdownStyle = ref({});
 const dropdownDirection = ref('down');
@@ -80,10 +81,10 @@ function isSelected(option) {
 
 function optionClasses(option) {
   if (isSelected(option)) {
-    return 'bg-blue-50 text-slate-900 shadow-md ring-1 ring-blue-200';
+    return 'bg-emerald-50 text-slate-900 shadow-sm ring-1 ring-emerald-200';
   }
 
-  return 'text-slate-600 hover:bg-blue-50 hover:text-slate-900';
+  return 'text-slate-600 hover:bg-emerald-50 hover:text-slate-900';
 }
 
 function closeDropdown() {
@@ -93,6 +94,8 @@ function closeDropdown() {
 async function openDropdown() {
   if (props.disabled) return;
   isOpen.value = true;
+  await nextTick();
+  updatePosition();
   await nextTick();
   updatePosition();
 }
@@ -123,10 +126,12 @@ function updatePosition() {
   const spaceBelow = window.innerHeight - rect.bottom - viewportPadding;
   const spaceAbove = rect.top - viewportPadding;
   const shouldOpenUp = spaceBelow < Math.min(estimatedHeight, 220) && spaceAbove > spaceBelow;
-  const maxHeight = Math.max(160, Math.min(estimatedHeight, shouldOpenUp ? spaceAbove - 10 : spaceBelow - 10));
+  const availableHeight = Math.max(80, shouldOpenUp ? spaceAbove - 10 : spaceBelow - 10);
+  const maxHeight = Math.min(estimatedHeight, availableHeight);
+  const renderedHeight = Math.min(dropdownRef.value?.scrollHeight || estimatedHeight, maxHeight);
   dropdownDirection.value = shouldOpenUp ? 'up' : 'down';
   const top = shouldOpenUp
-    ? Math.max(viewportPadding, rect.top - maxHeight - 10)
+    ? Math.max(viewportPadding, rect.top - renderedHeight - 10)
     : rect.bottom + 10;
   const left = props.align === 'left'
     ? rect.left
