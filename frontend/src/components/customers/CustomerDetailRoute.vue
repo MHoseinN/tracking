@@ -127,8 +127,8 @@
 
     <DeliveryInvoiceIssueModal :is-open="showInvoiceIssueModal" :preview="invoicePreview" :saving="issuingInvoice"
       @close="closeInvoiceIssueModal" @issue="handleIssueInvoice" @exclude="handleExcludeInvoiceItems" />
-    <DeliveryInvoiceSendModal :is-open="showInvoiceSendModal" :invoice="sendInvoice" :saving="updatingSendStatus"
-      @close="closeInvoiceSendModal" @save="handleInvoiceSend" @request-unsent="invoiceToResetSend = sendInvoice" />
+    <DeliveryInvoiceSendModal :is-open="showInvoiceSendModal" :invoice="sendInvoice" :list-id="sendTargetList?.id" :saving="updatingSendStatus"
+      @close="closeInvoiceSendModal" @save="handleInvoiceSend" @eitaa-updated="handleEitaaUpdated" @request-unsent="invoiceToResetSend = sendInvoice" />
     <DeliverySettlementModal :is-open="showSettlementModal" :summary="settlementSummary" :saving="settlementSaving"
       @close="showSettlementModal = false" @record="handleRecordPayment" @void="handleVoidPayment" />
     <ConfirmModal :is-open="Boolean(invoiceToResetSend)" title="لغو وضعیت ارسال فاکتور"
@@ -400,6 +400,12 @@ async function handleInvoiceSend(payload) {
   sendInvoice.value = result.data.invoice;
   await loadWorkflow();
   toast.success('ارسال فاکتور ثبت شد');
+}
+
+async function handleEitaaUpdated(result) {
+  sendInvoice.value = result.invoice;
+  await deliveryListStore.fetchLists({ silent: true });
+  toast.success(result.invoice.send_status === 'SENT' ? 'ارسال فاکتور تأیید شد' : 'نتیجه ارسال ثبت شد');
 }
 
 async function confirmResetInvoiceSend() {

@@ -9,11 +9,8 @@ frontend/.vite/
 
 # SQLite database
 backend/data/*
-!backend/data/backups/
-!backend/data/backups/**
 *.db
 *.sqlite
-!backend/data/backups/*.db
 
 # Environment files
 backend/.env

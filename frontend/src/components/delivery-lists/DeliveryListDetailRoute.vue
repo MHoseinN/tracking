@@ -18,6 +18,7 @@
         :disabled="loadingSettlement" @click="openSettlement">
         {{ loadingSettlement ? 'در حال دریافت...' : 'پرداخت و تسویه' }}
       </button>
+      <button v-if="list?.invoices?.length" type="button" class="app-button-secondary w-full" @click="scrollToInvoices">فاکتورها</button>
       <button type="button" class="app-button-secondary w-full" @click="router.push('/lists')">بازگشت</button>
     </AppRouteHeader>
 
@@ -37,7 +38,7 @@
         <span>دریافت‌کننده: <strong class="text-slate-800">{{ returnReceiverNames }}</strong></span>
       </section>
 
-      <section v-if="list.invoices?.length" class="app-panel overflow-hidden">
+      <section v-if="list.invoices?.length" ref="invoiceSectionRef" class="app-panel scroll-mt-6 overflow-hidden">
         <div class="border-b border-slate-300 p-5"><h3 class="text-base font-black text-slate-800">فاکتورهای صادرشده این لیست</h3></div>
         <div class="p-5">
           <table class="w-full table-fixed border-collapse border border-slate-300">
@@ -62,7 +63,7 @@
 
     </div>
 
-    <AppModal title="تاریخچه لیست" description="تحویل، دریافت و ویرایش اطلاعات لیست به ترتیب زمان" size="lg"
+    <AppModal title="تاریخچه لیست" description="عملیات لیست، فاکتورها و پرداخت‌ها به ترتیب زمان" size="lg"
       :is-open="showHistoryModal" @close="showHistoryModal = false">
       <div class="divide-y divide-slate-100">
         <article v-for="entry in historyEntries" :key="entry.id"
@@ -101,9 +102,9 @@
       :downloading="Boolean(downloadingInvoiceId)" @close="closeIssuedInvoiceModal"
       @save="handleUpdateIssuedInvoice($event, false)" @save-download="handleUpdateIssuedInvoice($event, true)"
       @download="downloadPreparedInvoice" />
-    <DeliveryInvoiceSendModal :is-open="showInvoiceSendModal" :invoice="sendInvoice"
+    <DeliveryInvoiceSendModal :is-open="showInvoiceSendModal" :invoice="sendInvoice" :list-id="list?.id"
       :saving="updatingSendStatus" @close="closeInvoiceSendModal"
-      @save="handleInvoiceSend" @request-unsent="invoiceToResetSend = sendInvoice" />
+      @save="handleInvoiceSend" @eitaa-updated="handleEitaaUpdated" @request-unsent="invoiceToResetSend = sendInvoice" />
     <DeliverySettlementModal :is-open="showSettlementModal" :summary="settlementSummary" :saving="settlementSaving"
       @close="showSettlementModal = false" @record="handleRecordPayment" @void="handleVoidPayment" />
     <ConfirmModal :is-open="Boolean(invoiceToResetSend)" title="لغو وضعیت ارسال فاکتور"
@@ -135,7 +136,12 @@ const router = useRouter();
 const toast = useToast();
 const listStore = useDeliveryListStore();
 const list = ref(null);
+const invoiceSectionRef = ref(null);
 const editorRef = ref(null);
+
+function scrollToInvoices() {
+  invoiceSectionRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
 const loading = ref(true);
 const loadingInvoicePreview = ref(false);
 const issuingInvoice = ref(false);
@@ -283,6 +289,7 @@ async function handleIssueInvoice(payload) {
   list.value = result.data.list;
   showInvoiceModal.value = false;
   toast.success(`فاکتور ${result.data.invoice.invoice_number} صادر شد`);
+  await openInvoiceSend(result.data.invoice);
 }
 
 async function handleExcludeInvoiceItems(ids) {
@@ -386,6 +393,12 @@ async function handleInvoiceSend(payload) {
   toast.success('ارسال فاکتور ثبت شد');
 }
 
+function handleEitaaUpdated(result) {
+  list.value = result.list;
+  sendInvoice.value = result.invoice;
+  toast.success(result.invoice.send_status === 'SENT' ? 'ارسال فاکتور تأیید شد' : 'نتیجه ارسال ثبت شد');
+}
+
 async function confirmResetInvoiceSend() {
   if (updatingSendStatus.value || !invoiceToResetSend.value) return;
   updatingSendStatus.value = true;
@@ -471,10 +484,22 @@ function roleLabel(role) {
 
 function historyActionLabel(action) {
   return {
+    CREATE_DELIVERY_LIST: 'ایجاد لیست',
+    PREPARE_PROFORMA: 'آماده‌سازی پیش‌فاکتور',
+    EXCLUDE_INVOICE_ITEMS: 'ثبت اقلام بدون هزینه',
     FINALIZE_DELIVERY: 'ثبت تحویل لیست',
     UPDATE_DELIVERY_LIST: 'ویرایش اطلاعات لیست',
     RECORD_RETURN: 'ثبت دریافت اقلام',
-    UPDATE_RETURN_EVENT: 'اصلاح برگشت و وضعیت سلامت'
+    UPDATE_RETURN_EVENT: 'اصلاح برگشت و وضعیت سلامت',
+    ISSUE_INVOICE: 'صدور فاکتور',
+    UPDATE_INVOICE: 'ویرایش فاکتور',
+    RECALCULATE_NIGHT_BEFORE: 'اصلاح مبلغ فاکتور',
+    MARK_INVOICE_SENT: 'تأیید ارسال فاکتور',
+    MARK_INVOICE_NOT_SENT: 'لغو وضعیت ارسال فاکتور',
+    EITAA_SEND_ATTEMPT: 'تلاش برای ارسال به ایتا',
+    EITAA_SEND_REJECTED: 'تأیید ارسال‌نشدن در ایتا',
+    RECORD_PAYMENT: 'ثبت پرداخت',
+    VOID_PAYMENT: 'ابطال پرداخت'
   }[action] || 'تغییر لیست';
 }
 
@@ -486,8 +511,25 @@ function returnItemName(item, entry) {
 function historyChanges(entry) {
   const before = entry.before || {};
   const after = entry.after || {};
+  const invoiceName = entry.invoice_number || after.invoice_number || '—';
+  if (entry.action === 'CREATE_DELIVERY_LIST') return ['پیش‌نویس لیست ایجاد شد.'];
+  if (entry.action === 'ISSUE_INVOICE') return [
+    `فاکتور ${invoiceName} صادر شد؛ مبلغ ${formatCurrency(after.final_amount_toman)}${after.issued_at ? `؛ تاریخ صدور: ${formatAuditDateTime(after.issued_at)}` : ''}.`
+  ];
+  if (entry.action === 'UPDATE_INVOICE' || entry.action === 'RECALCULATE_NIGHT_BEFORE') return [
+    `فاکتور ${invoiceName}: مبلغ ${formatCurrency(before.final_amount_toman)} ← ${formatCurrency(after.final_amount_toman)}`
+  ];
+  if (entry.action === 'MARK_INVOICE_SENT') return [`فاکتور ${invoiceName} ارسال‌شده تأیید شد${after.sent_at ? `؛ زمان ارسال: ${formatAuditDateTime(after.sent_at)}` : ''}.`];
+  if (entry.action === 'MARK_INVOICE_NOT_SENT') return [`وضعیت ارسال فاکتور ${invoiceName} به ارسال‌نشده برگشت.`];
+  if (entry.action === 'EITAA_SEND_ATTEMPT') return [`فاکتور ${invoiceName}: ${after.status === 'FAILED' ? 'ارسال ناموفق بود' : 'در انتظار بررسی پیام در گروه ایتا'}.`];
+  if (entry.action === 'EITAA_SEND_REJECTED') return [`فاکتور ${invoiceName} در گروه ایتا پیدا نشد و ارسال‌نشده تأیید شد.`];
+  if (entry.action === 'RECORD_PAYMENT') return [`پرداخت ${formatCurrency(after.amount_toman)} ثبت شد${after.paid_at ? `؛ تاریخ پرداخت: ${formatAuditDateTime(after.paid_at)}` : ''}.`];
+  if (entry.action === 'VOID_PAYMENT') return [`پرداخت ${formatCurrency(before.amount_toman)} باطل شد.`];
+  if (entry.action === 'PREPARE_PROFORMA') return ['پیش‌فاکتور برای این لیست آماده شد.'];
+  if (entry.action === 'EXCLUDE_INVOICE_ITEMS') return ['بعضی اقلام برگشتی بدون هزینه ثبت شدند.'];
   if (entry.action === 'FINALIZE_DELIVERY') {
     const lines = [`لیست ${after.list_number || ''} برای ${after.customer_name || list.value?.customer_name || 'مشتری'} تحویل شد.`];
+    if (after.recipient_name) lines.push(`تحویل‌گیرنده: ${after.recipient_name}`);
     if (after.delivered_at) lines.push(`زمان تحویل: ${formatDateTime(after.delivered_at)}`);
     if (after.items?.length) after.items.forEach((item) => lines.push(
       `${item.product_name_snapshot}: ${formatNumber(item.delivered_quantity)} عدد تحویل شد`
@@ -533,13 +575,15 @@ function historyChanges(entry) {
     if (change.type === 'ADDED') return `${name} افزوده شد؛ تعداد ${formatNumber(change.quantity_after)}`;
     if (change.type === 'REMOVED') return `${name} حذف شد؛ تعداد قبلی ${formatNumber(change.quantity_before)}`;
     if (change.type === 'QUANTITY') return `تعداد ${name}: ${formatNumber(change.before)} ← ${formatNumber(change.after)}`;
+    if (change.type === 'PRICE') return `قیمت روزانه ${name}: ${formatCurrency(change.before)} ← ${formatCurrency(change.after)}`;
     if (change.type === 'REMAINING_RETURN_AT') return `زمان برگشت مانده ${name}: ${formatDateTime(change.before)} ← ${formatDateTime(change.after)}`;
     if (change.type === 'NOTES') return `توضیحات ${name}: ${change.before || 'بدون توضیح'} ← ${change.after || 'بدون توضیح'}`;
     return null;
   }).filter(Boolean);
   const changes = (entry.changed_fields || []).flatMap((field) => {
     if (field === 'OWNER') return [`مشتری: ${before.customer_name || '—'} ← ${after.customer_name || '—'}`];
-    if (field === 'TOTAL_PRICE') return [];
+    if (field === 'RECIPIENT') return [`تحویل‌گیرنده: ${before.recipient_name || '—'} ← ${after.recipient_name || '—'}`];
+    if (field === 'TOTAL_PRICE') return [`مبلغ لیست: ${formatCurrency(before.total_price_toman)} ← ${formatCurrency(after.total_price_toman)}`];
     if (field === 'DELIVERED_AT') return [`زمان تحویل: ${formatDateTime(before.delivered_at)} ← ${formatDateTime(after.delivered_at)}`];
     if (field === 'EXPECTED_RETURN_AT') return [`زمان تقریبی برگشت: ${formatDateTime(before.expected_return_at)} ← ${formatDateTime(after.expected_return_at)}`];
     if (field === 'ITEMS') return itemChanges.length ? [] : ['اقلام لیست تغییر کرده‌اند؛ جزئیات این ویرایش قدیمی ثبت نشده است.'];

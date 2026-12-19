@@ -417,21 +417,25 @@ function createDeliveryListDraftService(db) {
     const activityHistory = db.prepare(`
       SELECT audit_logs.id, audit_logs.action, audit_logs.before_json,
              audit_logs.after_json, audit_logs.metadata_json, audit_logs.created_at,
+             CASE WHEN audit_logs.entity_type = 'INVOICE' THEN
+               (SELECT invoice_number FROM invoices WHERE id = CAST(audit_logs.entity_id AS INTEGER))
+             END AS invoice_number,
              COALESCE(users.display_name, users.username, 'کاربر سیستم') AS actor_name,
              COALESCE(users.role, 'ADMIN') AS actor_role
       FROM audit_logs
       LEFT JOIN users ON users.id = audit_logs.actor_user_id
-      WHERE audit_logs.entity_type = 'DELIVERY_LIST'
-        AND audit_logs.entity_id = ?
-        AND audit_logs.action IN ('FINALIZE_DELIVERY', 'UPDATE_DELIVERY_LIST',
-          'RECORD_RETURN', 'UPDATE_RETURN_EVENT')
+      WHERE (audit_logs.entity_type = 'DELIVERY_LIST' AND audit_logs.entity_id = ?)
+         OR (audit_logs.entity_type IN ('INVOICE', 'PAYMENT')
+           AND json_valid(audit_logs.metadata_json)
+           AND CAST(json_extract(audit_logs.metadata_json, '$.delivery_list_id') AS INTEGER) = ?)
       ORDER BY audit_logs.id DESC
       LIMIT 200
-    `).all(String(id)).map((entry) => {
+    `).all(String(id), Number(id)).map((entry) => {
       const metadata = parseJson(entry.metadata_json, {});
       return {
         id: entry.id,
         action: entry.action,
+        invoice_number: entry.invoice_number,
         actor_name: entry.actor_name,
         actor_role: entry.actor_role,
         created_at: entry.created_at,
@@ -444,7 +448,7 @@ function createDeliveryListDraftService(db) {
           ? returnEventsById.get(Number(metadata.return_event_id)) || null : null
       };
     }).filter((entry) => entry.action !== 'UPDATE_DELIVERY_LIST'
-      || entry.changed_fields.length || entry.item_changes.length).slice(0, 50);
+      || entry.changed_fields.length || entry.item_changes.length);
     return {
       ...list,
       items,
@@ -564,6 +568,10 @@ function createDeliveryListDraftService(db) {
         last_autosaved_at, created_at, updated_at
       ) VALUES ('DRAFT', ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
     `).run(Number(settings?.billing_cutoff_minutes) || 660, userId);
+    db.prepare(`INSERT INTO audit_logs
+      (actor_user_id, entity_type, entity_id, action, after_json)
+      VALUES (?, 'DELIVERY_LIST', ?, 'CREATE_DELIVERY_LIST', ?)`)
+      .run(userId, String(result.lastInsertRowid), JSON.stringify({ status: 'DRAFT' }));
     return getDraft(result.lastInsertRowid);
   }
 
@@ -638,6 +646,7 @@ function createDeliveryListDraftService(db) {
     const customerId = nullableId(payload.customer_id);
     const customerName = nullableText(payload.customer_name_snapshot);
     const customer = resolveCustomer(customerId, customerName);
+    const recipientName = nullableText(payload.recipient_name);
     if (draft.status !== 'DRAFT' && !customer.customerId) {
       throw new DeliveryListDraftError('لیست ثبت‌شده باید مشتری معتبر داشته باشد');
     }
@@ -669,6 +678,7 @@ function createDeliveryListDraftService(db) {
     `).get(id).total) || 0;
     const changedFields = [];
     if (Number(draft.customer_id) !== Number(customer.customerId)) changedFields.push('OWNER');
+    if (String(draft.recipient_name || '') !== String(recipientName || '')) changedFields.push('RECIPIENT');
     if (String(draft.delivered_at || '') !== String(deliveredAt || '')) changedFields.push('DELIVERED_AT');
     if (String(draft.expected_return_at || '') !== String(expectedReturnAt || '')) changedFields.push('EXPECTED_RETURN_AT');
     if (Boolean(draft.night_before) !== Boolean(nightBefore)) changedFields.push('NIGHT_BEFORE');
@@ -714,7 +724,7 @@ function createDeliveryListDraftService(db) {
     const save = db.transaction(() => {
       const update = db.prepare(`
         UPDATE delivery_lists
-        SET customer_id = ?, customer_name_snapshot = ?, delivered_at = ?,
+        SET customer_id = ?, customer_name_snapshot = ?, recipient_name = ?, delivered_at = ?,
             expected_return_at = ?, night_before = ?, notes = ?,
             last_autosaved_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP,
             version = version + 1
@@ -722,6 +732,7 @@ function createDeliveryListDraftService(db) {
       `).run(
         customer.customerId,
         customer.customerName,
+        recipientName,
         deliveredAt,
         expectedReturnAt,
         nightBefore,
@@ -896,6 +907,7 @@ function createDeliveryListDraftService(db) {
             status: draft.status,
             customer_id: draft.customer_id,
             customer_name: draft.customer_name || draft.customer_name_snapshot,
+            recipient_name: draft.recipient_name,
             delivered_at: draft.delivered_at,
             expected_return_at: draft.expected_return_at,
             night_before: Boolean(draft.night_before),
@@ -906,6 +918,7 @@ function createDeliveryListDraftService(db) {
             version: expectedVersion + 1,
             customer_id: customer.customerId,
             customer_name: customer.customerName,
+            recipient_name: recipientName,
             delivered_at: deliveredAt,
             expected_return_at: expectedReturnAt,
             night_before: Boolean(nightBefore),
@@ -1035,7 +1048,8 @@ function createDeliveryListDraftService(db) {
         actorUserId,
         String(id),
         JSON.stringify({ status: 'DELIVERED', list_number: listNumber,
-          customer_name: customer.name, delivered_at: draft.delivered_at,
+          customer_name: customer.name, recipient_name: draft.recipient_name,
+          delivered_at: draft.delivered_at,
           items: db.prepare(`SELECT product_name_snapshot, delivered_quantity
             FROM delivery_list_items WHERE delivery_list_id = ? AND deleted_at IS NULL
             ORDER BY id`).all(id) }),

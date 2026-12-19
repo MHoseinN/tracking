@@ -11,6 +11,7 @@ const { createDeliveryInvoiceService } = require('../src/services/deliveryInvoic
 const { createDeliverySettlementService } = require('../src/services/deliverySettlementService');
 const { getPersianYear } = require('../src/services/workflowNumberingService');
 const { createInvoicePdfService } = require('../src/services/invoicePdfService');
+const { createEitaaInvoiceService } = require('../src/services/eitaaInvoiceService');
 const { createReportService } = require('../src/services/reportService');
 const { createInternalUserPerformanceService, periodKeys } = require('../src/services/internalUserPerformanceService');
 
@@ -250,6 +251,9 @@ function createDatabase() {
     INSERT INTO products (id, name, daily_price_toman) VALUES (1, 'Sony A7 IV', 1500000);
     INSERT INTO products (id, name, daily_price_toman) VALUES (2, 'لنز 24-70', 800000);
   `);
+  require('../src/db/migrations/014-eitaa-invoice-dispatches').up(db);
+  require('../src/db/migrations/015-eitaa-dispatch-error').up(db);
+  require('../src/db/migrations/016-delivery-recipient').up(db);
   return db;
 }
 
@@ -266,6 +270,7 @@ test('creates multiple drafts and autosaves customer, dates and items', () => {
       version: first.version,
       customer_id: 1,
       customer_name_snapshot: 'نامی که نباید جایگزین مشتری شود',
+      recipient_name: 'تحویل گیرنده آزاد',
       delivered_at: '2026-08-23T20:00:00+03:30',
       expected_return_at: '2026-08-25T11:00:00+03:30',
       night_before: true,
@@ -278,11 +283,13 @@ test('creates multiple drafts and autosaves customer, dates and items', () => {
 
     assert.equal(saved.version, 2);
     assert.equal(saved.customer_name, 'علی حیدری');
+    assert.equal(saved.recipient_name, 'تحویل گیرنده آزاد');
     assert.equal(saved.night_before, true);
     assert.equal(saved.items.length, 2);
     assert.equal(saved.items[0].delivered_quantity, 25);
     assert.equal(saved.items[1].daily_price_toman, 750000);
     assert.equal(service.listDrafts().find((draft) => draft.id === first.id).item_count, 2);
+    assert.equal(service.getDraft(first.id).recipient_name, 'تحویل گیرنده آزاد');
 
     service.deleteDraft(first.id);
     assert.equal(service.listDrafts().length, 1);
@@ -403,7 +410,7 @@ test('finalizes a complete draft without creating a proforma', () => {
     assert.equal(finalized.delivered_by_user_id, 1);
     assert.equal(finalized.proforma, null);
     assert.equal(db.prepare('SELECT COUNT(*) AS count FROM invoices').get().count, 0);
-    assert.equal(db.prepare('SELECT action FROM audit_logs').get().action, 'FINALIZE_DELIVERY');
+    assert.equal(db.prepare('SELECT action FROM audit_logs ORDER BY id DESC LIMIT 1').get().action, 'FINALIZE_DELIVERY');
 
     assert.throws(
       () => service.finalizeDraft(draft.id, finalized.version, 1),
@@ -941,6 +948,16 @@ test('issues a primary invoice for returned items and a supplement after the rem
     assert.equal(sentPrimary.send_logs[0].sent_by_name, 'مدیر');
     assert.equal(listService.getList(draft.id).invoice_send_status, 'SENT');
 
+    const history = listService.getList(draft.id).activity_history;
+    for (const action of ['FINALIZE_DELIVERY', 'RECORD_RETURN', 'ISSUE_INVOICE', 'UPDATE_INVOICE', 'MARK_INVOICE_SENT']) {
+      const event = history.find((entry) => entry.action === action);
+      assert.ok(event, `missing ${action} in list history`);
+      assert.equal(event.actor_name, 'مدیر');
+      assert.equal(event.actor_role, 'MANAGER');
+      assert.ok(event.created_at);
+    }
+    assert.equal(history.find((entry) => entry.action === 'ISSUE_INVOICE').invoice_number, primary.invoice_number);
+
     listService.recordReturn(draft.id, {
       returned_at: '2026-08-26T11:00:00+03:30',
       items: [{ delivery_list_item_id: itemId, healthy_quantity: 2 }]
@@ -1248,6 +1265,61 @@ test('generates a downloadable Persian PDF for an issued workflow invoice', asyn
     assert.equal(result.data.lines.length, 1);
     assert.equal(result.data.adjustments.length, 3);
     assert.equal(result.data.invoice.parent_invoice_number, null);
+    const eitaa = createEitaaInvoiceService(db);
+    const preview = eitaa.preview(draft.id, invoice.id);
+    assert.match(preview.text, /تجهیزات/);
+    assert.match(preview.text, /تومان/);
+    assert.match(preview.text, /آقای/);
+    assert.match(preview.text, /شماره لیست:/);
+    assert.doesNotMatch(preview.text, /شماره فاکتور/);
+    assert.match(eitaa.preview(draft.id, invoice.id, 'MS').text, /تجهیزات خانم/);
+    const png = await eitaa.imageBuffer(draft.id, invoice.id);
+    assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+    const originalFetch = globalThis.fetch;
+    const originalToken = process.env.EITAAYAR_TOKEN;
+    const originalChat = process.env.EITAAYAR_CHAT_ID;
+    try {
+      process.env.EITAAYAR_TOKEN = 'test-token';
+      process.env.EITAAYAR_CHAT_ID = 'test-chat';
+      globalThis.fetch = async (url, options) => {
+        if (url.endsWith('/sendFile')) assert.equal(options.body.get('file').type, 'image/png');
+        else assert.match(options.body.get('text'), /تومان/);
+        assert.equal(options.body.get('chat_id'), 'test-chat');
+        return { ok: true, json: async () => ({ ok: true, result: { message_id: 123 } }) };
+      };
+      const imageSent = await eitaa.send(draft.id, invoice.id, 'IMAGE', 1);
+      assert.equal(imageSent.dispatch.status, 'AWAITING_CONFIRMATION');
+      assert.equal(invoiceService.getInvoice(draft.id, invoice.id).send_status, 'NOT_SENT');
+      await assert.rejects(() => eitaa.send(draft.id, invoice.id, 'TEXT', 1), /ابتدا نتیجه ارسال قبلی/);
+      const notDelivered = eitaa.confirm(draft.id, invoice.id, false, 1);
+      assert.equal(notDelivered.dispatch.status, 'NOT_DELIVERED');
+      globalThis.fetch = async () => ({ ok: true, status: 200,
+        json: async () => ({ ok: false, description: 'chat not found test-chat' }) });
+      const rejected = await eitaa.send(draft.id, invoice.id, 'TEXT', 1);
+      assert.equal(rejected.dispatch.status, 'FAILED');
+      assert.equal(rejected.error, 'chat not found [hidden]');
+      assert.equal(eitaa.preview(draft.id, invoice.id).dispatch.error_message, rejected.error);
+      globalThis.fetch = async (_url, options) => {
+        assert.equal(options.body.get('text'), 'پیام ویرایش‌شده برای گروه');
+        return { ok: true, json: async () => ({ ok: true, result: { message_id: 124 } }) };
+      };
+      const sent = await eitaa.send(draft.id, invoice.id, 'TEXT', 1, 'MR', 'پیام ویرایش‌شده برای گروه');
+      assert.equal(sent.dispatch.status, 'AWAITING_CONFIRMATION');
+      assert.equal(invoiceService.getInvoice(draft.id, invoice.id).send_status, 'NOT_SENT');
+      const confirmed = eitaa.confirm(draft.id, invoice.id, true, 1);
+      assert.equal(confirmed.invoice.send_status, 'SENT');
+      assert.equal(confirmed.dispatch.status, 'CONFIRMED');
+      const actions = createDeliveryListDraftService(db).getList(draft.id).activity_history.map((entry) => entry.action);
+      assert.ok(actions.includes('EITAA_SEND_ATTEMPT'));
+      assert.ok(actions.includes('EITAA_SEND_REJECTED'));
+      assert.ok(actions.includes('MARK_INVOICE_SENT'));
+    } finally {
+      globalThis.fetch = originalFetch;
+      if (originalToken === undefined) delete process.env.EITAAYAR_TOKEN;
+      else process.env.EITAAYAR_TOKEN = originalToken;
+      if (originalChat === undefined) delete process.env.EITAAYAR_CHAT_ID;
+      else process.env.EITAAYAR_CHAT_ID = originalChat;
+    }
   } finally {
     db.close();
   }

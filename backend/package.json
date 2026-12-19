@@ -14,6 +14,7 @@
     "unschedule-backup": "..\\remove-weekly-backup.bat"
   },
   "dependencies": {
+    "@napi-rs/canvas": "^0.1.100",
     "bcryptjs": "^2.4.3",
     "better-sqlite3": "^12.8.0",
     "cors": "^2.8.5",
@@ -22,11 +23,17 @@
     "express-rate-limit": "^8.3.2",
     "express-validator": "^7.0.1",
     "jsonwebtoken": "^9.0.2",
+    "pdfjs-dist": "^5.3.31",
     "pdfkit": "^0.20.1",
     "persian-date": "^1.1.0",
+    "sharp": "^0.35.6",
     "vazirmatn": "^33.0.3"
   },
   "devDependencies": {
     "nodemon": "^3.0.1"
+  },
+  "overrides": {
+    "qs": "^6.16.3",
+    "minimatch": "^11.0.8"
   }
 }
