@@ -11,6 +11,9 @@ const syncDamagedAssetsMigration = require('./010-sync-damaged-assets');
 const softDeleteDamagedAssetsMigration = require('./011-soft-delete-damaged-assets');
 const removeManagerCustomerStatusMigration = require('./012-remove-manager-customer-status');
 const returnItemInvoiceExclusionMigration = require('./013-return-item-invoice-exclusion');
+const eitaaInvoiceDispatchesMigration = require('./014-eitaa-invoice-dispatches');
+const eitaaDispatchErrorMigration = require('./015-eitaa-dispatch-error');
+const deliveryRecipientMigration = require('./016-delivery-recipient');
 
 const migrations = [
   deliveryWorkflowMigration,
@@ -25,7 +28,10 @@ const migrations = [
   syncDamagedAssetsMigration,
   softDeleteDamagedAssetsMigration,
   removeManagerCustomerStatusMigration,
-  returnItemInvoiceExclusionMigration
+  returnItemInvoiceExclusionMigration,
+  eitaaInvoiceDispatchesMigration,
+  eitaaDispatchErrorMigration,
+  deliveryRecipientMigration
 ];
 
 function ensureMigrationTable(db) {

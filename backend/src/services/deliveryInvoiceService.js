@@ -269,7 +269,7 @@ function createDeliveryInvoiceService(db) {
         String(existing.id),
         nextStatus === 'SENT' ? 'MARK_INVOICE_SENT' : 'MARK_INVOICE_NOT_SENT',
         JSON.stringify({ send_status: existing.send_status }),
-        JSON.stringify({ send_status: nextStatus }),
+        JSON.stringify({ send_status: nextStatus, sent_at: sentAt }),
         JSON.stringify({
           delivery_list_id: Number(listId),
           list_send_status: listSendStatus,
@@ -567,7 +567,7 @@ function createDeliveryInvoiceService(db) {
           actor_user_id, entity_type, entity_id, action, after_json, metadata_json
         ) VALUES (?, 'INVOICE', ?, 'ISSUE_INVOICE', ?, ?)
       `).run(actorUserId, String(invoiceId),
-        JSON.stringify({ invoice_number: number, final_amount_toman: finalAmount }),
+        JSON.stringify({ invoice_number: number, final_amount_toman: finalAmount, issued_at: issuedAt }),
         JSON.stringify({ delivery_list_id: list.id, line_count: lines.length, excluded_return_event_item_ids: excludedIds }));
     });
     issue();

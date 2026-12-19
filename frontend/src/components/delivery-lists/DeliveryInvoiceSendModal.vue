@@ -20,6 +20,47 @@
             </span>
           </div>
 
+          <section v-if="listId" class="mb-6 rounded-lg border border-indigo-200 bg-indigo-50 p-4">
+            <h4 class="text-sm font-black text-indigo-900">آماده‌سازی و ارسال به گروه ایتا</h4>
+            <p class="mt-1 text-xs text-indigo-700">پس از ارسال، پیام را در گروه بررسی کنید و نتیجه را تأیید کنید. تا آن زمان وضعیت فاکتور ارسال‌نشده می‌ماند.</p>
+            <div class="mt-4 flex flex-wrap items-center gap-3">
+              <label class="text-sm font-bold text-slate-700">قالب
+                <select v-model="eitaaFormat" class="ml-2 rounded-lg border border-slate-300 bg-white px-3 py-2">
+                  <option value="TEXT">متنی</option><option value="IMAGE">تصویری</option>
+                </select>
+              </label>
+              <fieldset v-if="eitaaFormat === 'TEXT'" class="flex items-center gap-3 text-sm font-bold text-slate-700">
+                <legend class="sr-only">عنوان مخاطب</legend>
+                <span>عنوان مخاطب:</span>
+                <label class="flex items-center gap-1"><input v-model="eitaaSalutation" type="radio" value="MR" name="eitaa-salutation" /> آقا</label>
+                <label class="flex items-center gap-1"><input v-model="eitaaSalutation" type="radio" value="MS" name="eitaa-salutation" /> خانم</label>
+              </fieldset>
+              <button type="button" class="app-button-secondary" :disabled="previewLoading" @click="loadEitaaPreview">{{ previewLoading ? 'در حال آماده‌سازی...' : 'بازخوانی پیش‌نمایش' }}</button>
+            </div>
+            <p v-if="eitaaError" class="mt-3 text-sm text-rose-700">{{ eitaaError }}</p>
+            <div v-if="eitaaPreview" class="mt-4 rounded-lg border border-slate-200 bg-white p-3">
+              <label v-if="eitaaFormat === 'TEXT'" class="block text-sm font-bold text-slate-700">
+                متن پیام (قابل ویرایش)
+                <textarea v-model="editedEitaaText" dir="rtl" rows="9" maxlength="3900"
+                  :disabled="Boolean(pendingDispatch) || eitaaBusy"
+                  class="mt-2 w-full resize-y rounded-lg border border-slate-300 bg-white p-3 font-sans text-sm font-normal leading-7 text-slate-800 outline-none focus:border-indigo-500"
+                  aria-label="متن قابل ویرایش فاکتور ایتا"></textarea>
+                <span class="mt-1 block text-xs text-slate-500">{{ editedEitaaText.length }} / ۳۹۰۰ نویسه</span>
+              </label>
+              <img v-else-if="eitaaPreview.image_base64" :src="`data:image/png;base64,${eitaaPreview.image_base64}`" alt="پیش‌نمایش تصویری فاکتور" class="max-h-96 max-w-full object-contain" />
+            </div>
+            <div v-if="pendingDispatch" class="mt-4 rounded-lg bg-amber-100 p-3 text-sm text-amber-900">
+              {{ pendingDispatch.status === 'UNCERTAIN' ? 'نتیجه درخواست نامشخص است.' : 'درخواست ارسال توسط ایتایار پذیرفته شد.' }} لطفاً پیام را در گروه بررسی کنید.
+              <div class="mt-3 flex flex-wrap gap-2">
+                <button type="button" class="app-button-primary" :disabled="eitaaBusy" @click="confirmEitaa(true)">در گروه ارسال شده است</button>
+                <button type="button" class="app-button-secondary" :disabled="eitaaBusy" @click="confirmEitaa(false)">ارسال نشده است</button>
+              </div>
+            </div>
+            <button v-else type="button" class="app-button-primary mt-4" :disabled="eitaaBusy || previewLoading || !eitaaPreview || invoice?.send_status === 'SENT' || (eitaaFormat === 'TEXT' && !editedEitaaText.trim())" @click="sendEitaa">
+              {{ eitaaBusy ? 'در حال ارسال...' : `ارسال فاکتور ${eitaaFormat === 'TEXT' ? 'متنی' : 'تصویری'} به گروه ایتا` }}
+            </button>
+          </section>
+
           <form class="mb-6" @submit.prevent="submit">
             <table class="w-full border-collapse border border-slate-300">
               <tbody>
@@ -103,19 +144,74 @@
 </template>
 
 <script setup>
-import { reactive, watch } from 'vue';
+import { reactive, ref, computed, watch } from 'vue';
 import JalaliDatePicker from '../JalaliDatePicker.vue';
 import TimePicker24 from '../TimePicker24.vue';
 import { getCurrentPersianDate, toGregorianDate, toPersianDate } from '../../utils/dateConverter';
+import { deliveryListService } from '../../modules/delivery-lists/api/deliveryList.service';
+import { getApiErrorMessage } from '../../utils/apiError';
 
 const props = defineProps({
   isOpen: { type: Boolean, default: false },
   invoice: { type: Object, default: null },
+  listId: { type: [Number, String], default: null },
   saving: { type: Boolean, default: false }
 });
 
-const emit = defineEmits(['close', 'save', 'request-unsent']);
+const emit = defineEmits(['close', 'save', 'request-unsent', 'eitaa-updated']);
 const form = reactive({ channel: 'EITA', sent_date: '', sent_time: '', recipient: '', notes: '' });
+const eitaaFormat = ref('TEXT');
+const eitaaSalutation = ref('MR');
+const eitaaPreview = ref(null);
+const editedEitaaText = ref('');
+const previewLoading = ref(false);
+const eitaaBusy = ref(false);
+const eitaaError = ref('');
+const pendingDispatch = computed(() => ['SENDING', 'AWAITING_CONFIRMATION', 'UNCERTAIN'].includes(eitaaPreview.value?.dispatch?.status)
+  ? eitaaPreview.value.dispatch : null);
+
+async function loadEitaaPreview() {
+  if (!props.isOpen || !props.listId || !props.invoice?.id) return;
+  previewLoading.value = true;
+  eitaaError.value = '';
+  try {
+    eitaaPreview.value = (await deliveryListService.previewEitaaInvoice(props.listId, props.invoice.id, eitaaFormat.value, eitaaSalutation.value)).data;
+    editedEitaaText.value = eitaaPreview.value.text || '';
+    eitaaError.value = eitaaPreview.value.dispatch?.error_message || '';
+  } catch (error) {
+    eitaaPreview.value = null;
+    eitaaError.value = getApiErrorMessage(error, 'پیش‌نمایش فاکتور آماده نشد');
+  } finally { previewLoading.value = false; }
+}
+
+async function sendEitaa() {
+  if (eitaaBusy.value || pendingDispatch.value) return;
+  eitaaBusy.value = true;
+  eitaaError.value = '';
+  try {
+    const result = (await deliveryListService.sendEitaaInvoice(props.listId, props.invoice.id, eitaaFormat.value, eitaaSalutation.value, editedEitaaText.value)).data;
+    await loadEitaaPreview();
+    if (result.error) eitaaError.value = result.error;
+  } catch (error) { eitaaError.value = getApiErrorMessage(error, 'ارسال فاکتور انجام نشد'); }
+  finally { eitaaBusy.value = false; }
+}
+
+async function confirmEitaa(delivered) {
+  if (eitaaBusy.value) return;
+  eitaaBusy.value = true;
+  eitaaError.value = '';
+  try {
+    const result = (await deliveryListService.confirmEitaaInvoice(props.listId, props.invoice.id, delivered)).data;
+    emit('eitaa-updated', result);
+    await loadEitaaPreview();
+  } catch (error) { eitaaError.value = getApiErrorMessage(error, 'ثبت نتیجه ارسال انجام نشد'); }
+  finally { eitaaBusy.value = false; }
+}
+
+watch([() => props.isOpen, () => props.invoice?.id, eitaaFormat, eitaaSalutation], () => {
+  eitaaPreview.value = null;
+  if (props.isOpen) void loadEitaaPreview();
+});
 
 watch(() => props.isOpen, (isOpen) => {
   if (!isOpen) return;

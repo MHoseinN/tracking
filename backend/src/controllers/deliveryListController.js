@@ -8,12 +8,14 @@ const {
 const { createDeliveryInvoiceService } = require('../services/deliveryInvoiceService');
 const { createDeliverySettlementService } = require('../services/deliverySettlementService');
 const { createInvoicePdfService } = require('../services/invoicePdfService');
+const { createEitaaInvoiceService } = require('../services/eitaaInvoiceService');
 const deliveryListEvents = require('../services/deliveryListEventService');
 
 const draftService = createDeliveryListDraftService(db);
 const invoiceService = createDeliveryInvoiceService(db);
 const settlementService = createDeliverySettlementService(db);
 const invoicePdfService = createInvoicePdfService(db);
+const eitaaInvoiceService = createEitaaInvoiceService(db);
 
 function hasValidationErrors(req, res) {
   const errors = validationResult(req);
@@ -155,6 +157,53 @@ function updateInvoiceSendStatus(req, res) {
   } catch (error) { return handleError(error, res); }
 }
 
+async function previewEitaaInvoice(req, res) {
+  if (hasValidationErrors(req, res)) return undefined;
+  try {
+    const preview = eitaaInvoiceService.preview(req.params.id, req.params.invoiceId, req.query.salutation);
+    if (req.query.format === 'IMAGE') {
+      const buffer = await eitaaInvoiceService.imageBuffer(req.params.id, req.params.invoiceId);
+      preview.image_base64 = buffer.toString('base64');
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json(preview);
+  } catch (error) { return handleError(error, res); }
+}
+
+async function sendEitaaInvoice(req, res) {
+  if (hasValidationErrors(req, res)) return undefined;
+  try {
+    return res.json(await eitaaInvoiceService.send(req.params.id, req.params.invoiceId, req.body.format, req.user.id, req.body.salutation, req.body.text));
+  } catch (error) { return handleError(error, res); }
+}
+
+async function sendEitaaInvoicesBulk(req, res) {
+  if (hasValidationErrors(req, res)) return undefined;
+  const results = [];
+  const seen = new Set();
+  for (const item of req.body.invoices) {
+    if (seen.has(item.invoice_id)) continue;
+    seen.add(item.invoice_id);
+    try {
+      results.push(await eitaaInvoiceService.send(item.list_id, item.invoice_id, req.body.format, req.user.id, item.salutation, item.text));
+    } catch (error) {
+      results.push({ list_id: item.list_id, invoice_id: item.invoice_id,
+        error: error instanceof DeliveryListDraftError ? error.message : 'وضعیت ارسال نامشخص است؛ گروه ایتا را بررسی کنید' });
+    }
+  }
+  return res.json({ results });
+}
+
+function confirmEitaaInvoice(req, res) {
+  if (hasValidationErrors(req, res)) return undefined;
+  try {
+    const result = eitaaInvoiceService.confirm(req.params.id, req.params.invoiceId, req.body.delivered, req.user.id);
+    require('../routes/damagedAssetRoutes').syncInvoiceAssets(Number(req.params.invoiceId));
+    deliveryListEvents.publish({ action: 'INVOICE_SEND_UPDATED', list_id: Number(req.params.id) });
+    return res.json({ ...result, list: draftService.getList(req.params.id) });
+  } catch (error) { return handleError(error, res); }
+}
+
 function getSettlement(req, res) {
   if (hasValidationErrors(req, res)) return undefined;
   try { return res.json(settlementService.getSummary(req.params.id)); }
@@ -277,6 +326,10 @@ module.exports = {
   getIssuedInvoice,
   updateIssuedInvoice,
   updateInvoiceSendStatus,
+  previewEitaaInvoice,
+  sendEitaaInvoice,
+  sendEitaaInvoicesBulk,
+  confirmEitaaInvoice,
   getSettlement,
   recordPayment,
   voidPayment,

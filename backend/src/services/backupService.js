@@ -143,8 +143,8 @@ function ensureGitSyncPrerequisites(repoRoot) {
 }
 
 function syncBackupsToGitRepo(backupPath) {
-  if (process.env.BACKUP_GIT_PUSH === 'false') {
-    console.log('[backup] Git push is disabled by BACKUP_GIT_PUSH=false.');
+  if (process.env.BACKUP_GIT_PUSH !== 'true') {
+    console.log('[backup] Git push is disabled.');
     return;
   }
 

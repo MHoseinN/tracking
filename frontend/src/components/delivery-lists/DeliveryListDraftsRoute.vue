@@ -5,6 +5,48 @@
       <AppButton variant="secondary" @click="openCustomerForm">مشتری جدید</AppButton>
     </AppRouteHeader>
 
+    <section class="app-panel p-4">
+      <div class="flex flex-wrap items-center gap-3">
+        <strong class="text-sm text-slate-800">ارسال گروهی به ایتا</strong>
+        <span class="text-xs text-slate-500">{{ selectedBulkListIds.length }} لیست انتخاب شده</span>
+        <select v-model="bulkFormat" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+          @change="bulkItems = []; bulkResults = []">
+          <option value="TEXT">فاکتور متنی</option><option value="IMAGE">فاکتور تصویری</option>
+        </select>
+        <button type="button" class="app-button-secondary" :disabled="bulkBusy || !selectedBulkListIds.length" @click="prepareBulk">
+          بررسی فاکتورهای انتخاب‌شده
+        </button>
+      </div>
+      <div v-if="bulkItems.length" class="mt-4 space-y-3">
+        <p class="text-xs text-slate-600">{{ bulkItems.length }} فاکتور آمادهٔ ارسال است. پس از ارسال، هر مورد را در گروه بررسی و تأیید کنید.</p>
+        <div class="max-h-64 overflow-y-auto rounded-lg border border-slate-200 bg-white">
+          <div v-for="item in bulkItems" :key="item.invoice_id" class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-3 py-2 text-sm">
+            <span>{{ item.customer_name }} — {{ item.invoice_number }}</span>
+            <select v-if="bulkFormat === 'TEXT'" v-model="item.salutation" class="rounded border border-slate-300 px-2 py-1" :disabled="bulkResults.length > 0" @change="refreshBulkText(item)">
+              <option value="MR">آقا</option><option value="MS">خانم</option>
+            </select>
+            <label v-if="bulkFormat === 'TEXT'" class="w-full text-xs font-bold text-slate-700">
+              متن پیام (قابل ویرایش)
+              <textarea v-model="item.text" dir="rtl" rows="5" maxlength="3900" :disabled="bulkResults.length > 0"
+                class="mt-1 w-full resize-y rounded border border-slate-300 p-2 text-sm font-normal leading-6"></textarea>
+            </label>
+            <span v-if="bulkResult(item)?.error" class="text-rose-700">{{ bulkResult(item).error }}</span>
+            <span v-else-if="bulkResult(item)?.dispatch?.status === 'FAILED'" class="text-rose-700">ارسال ناموفق</span>
+            <div v-else-if="['SENDING','AWAITING_CONFIRMATION','UNCERTAIN'].includes(bulkResult(item)?.dispatch?.status)" class="flex gap-2">
+              <span class="text-amber-700">در انتظار بررسی گروه</span>
+              <button type="button" class="text-emerald-700 underline" :disabled="bulkBusy" @click="confirmBulkItem(item, true)">ارسال شد</button>
+              <button type="button" class="text-rose-700 underline" :disabled="bulkBusy" @click="confirmBulkItem(item, false)">ارسال نشد</button>
+            </div>
+            <span v-else-if="bulkResult(item)?.dispatch?.status === 'CONFIRMED'" class="text-emerald-700">تأیید شد</span>
+            <span v-else-if="bulkResult(item)?.dispatch?.status === 'NOT_DELIVERED'" class="text-slate-500">ارسال نشد</span>
+          </div>
+        </div>
+        <button type="button" class="app-button-primary" :disabled="bulkBusy || bulkResults.length > 0 || (bulkFormat === 'TEXT' && bulkItems.some((item) => !item.text?.trim()))" @click="sendBulk">
+          {{ bulkBusy ? 'در حال ارسال...' : `ارسال ${bulkItems.length} فاکتور به گروه ایتا` }}
+        </button>
+      </div>
+    </section>
+
     <AppTablePanel>
       <template #filters>
         <AppFilterBar :expanded="filtersExpanded" collapsible columns-class="md:grid-cols-2 lg:grid-cols-4"
@@ -64,7 +106,12 @@
         <tr v-for="(draft, index) in paginatedDrafts" :key="draft.id" class="app-table-row delivery-list-row"
           tabindex="0" :aria-label="`باز کردن لیست ${draft.list_number || draft.id} مربوط به ${draft.customer_name || 'مشتری نامشخص'}`"
           @click="openListRow($event, draft)" @keydown.enter.self="router.push(`/lists/${draft.id}`)">
-          <td class="text-center font-bold text-slate-500">{{ formatNumber(rowStartIndex + index + 1) }}</td>
+          <td class="text-center font-bold text-slate-500">
+            <input v-if="hasIssuedInvoice(draft) && draft.invoice_send_status !== 'SENT'" type="checkbox"
+              :checked="selectedBulkListIds.includes(draft.id)" :aria-label="`انتخاب لیست ${draft.list_number || draft.id} برای ارسال گروهی`"
+              @click.stop @change="toggleBulkList(draft.id)" />
+            {{ formatNumber(rowStartIndex + index + 1) }}
+          </td>
           <td class="font-bold text-slate-900">{{ draft.customer_name || 'نامشخص' }}</td>
           <td class="text-center">{{ formatDate(draft.delivered_at) }}</td>
           <td class="text-center">
@@ -135,8 +182,8 @@
 
     <DeliveryInvoiceIssueModal :is-open="showInvoiceIssueModal" :preview="invoicePreview" :saving="issuingInvoice"
       @close="closeInvoiceIssueModal" @issue="handleIssueInvoice" @exclude="handleExcludeInvoiceItems" />
-    <DeliveryInvoiceSendModal :is-open="showInvoiceSendModal" :invoice="sendInvoice" :saving="updatingSendStatus"
-      @close="closeInvoiceSendModal" @save="handleInvoiceSend" @request-unsent="invoiceToResetSend = sendInvoice" />
+    <DeliveryInvoiceSendModal :is-open="showInvoiceSendModal" :invoice="sendInvoice" :list-id="sendTargetList?.id" :saving="updatingSendStatus"
+      @close="closeInvoiceSendModal" @save="handleInvoiceSend" @eitaa-updated="handleEitaaUpdated" @request-unsent="invoiceToResetSend = sendInvoice" />
     <DeliverySettlementModal :is-open="showSettlementModal" :summary="settlementSummary" :saving="settlementSaving"
       @close="showSettlementModal = false" @record="handleRecordPayment" @void="handleVoidPayment" />
     <DeliveryListEditModal :is-open="Boolean(editingList)" :list="editingList" :customers="invoiceStore.customers"
@@ -177,6 +224,7 @@ import { useInvoiceStore } from '../../stores/invoiceStore';
 import { toPersianDate } from '../../utils/dateConverter';
 import { normalizeNumericSearch } from '../../utils/numberSearch';
 import { STATUS_GROUPS } from '../../utils/statusStyles';
+import { getApiErrorMessage } from '../../utils/apiError';
 
 const router = useRouter();
 const toast = useToast();
@@ -185,6 +233,76 @@ const invoiceStore = useInvoiceStore();
 const tableSectionRef = ref(null);
 const creatingList = ref(false);
 const showCustomerForm = ref(false);
+const selectedBulkListIds = ref([]);
+const bulkFormat = ref('TEXT');
+const bulkItems = ref([]);
+const bulkResults = ref([]);
+const bulkBusy = ref(false);
+
+function toggleBulkList(id) {
+  selectedBulkListIds.value = selectedBulkListIds.value.includes(id)
+    ? selectedBulkListIds.value.filter((value) => value !== id)
+    : [...selectedBulkListIds.value, id];
+  bulkItems.value = [];
+  bulkResults.value = [];
+}
+
+function bulkResult(item) {
+  return bulkResults.value.find((result) => Number(result.invoice_id) === Number(item.invoice_id));
+}
+
+async function prepareBulk() {
+  if (bulkBusy.value) return;
+  bulkBusy.value = true;
+  bulkItems.value = [];
+  bulkResults.value = [];
+  try {
+    for (const id of selectedBulkListIds.value) {
+      const result = await draftStore.getListDetails(id);
+      if (!result.success) throw new Error(result.message);
+      for (const invoice of result.data.invoices || []) {
+        if (invoice.send_status === 'SENT') continue;
+        const text = bulkFormat.value === 'TEXT'
+          ? (await deliveryListService.previewEitaaInvoice(id, invoice.id, 'TEXT', 'MR')).data.text : '';
+        bulkItems.value.push({ list_id: id, invoice_id: invoice.id,
+          invoice_number: invoice.invoice_number, customer_name: result.data.customer_name || 'مشتری', salutation: 'MR', text });
+      }
+    }
+    if (bulkItems.value.length > 30) {
+      bulkItems.value = [];
+      toast.error('در هر نوبت حداکثر ۳۰ فاکتور را انتخاب کنید');
+    } else if (!bulkItems.value.length) toast.info('فاکتور ارسال‌نشده‌ای در لیست‌های انتخاب‌شده وجود ندارد');
+  } catch (error) { toast.error(error.message || 'دریافت فاکتورها انجام نشد'); }
+  finally { bulkBusy.value = false; }
+}
+
+async function refreshBulkText(item) {
+  try {
+    item.text = (await deliveryListService.previewEitaaInvoice(item.list_id, item.invoice_id, 'TEXT', item.salutation)).data.text;
+  } catch (error) { toast.error(getApiErrorMessage(error, 'متن فاکتور آماده نشد')); }
+}
+
+async function sendBulk() {
+  if (bulkBusy.value || !bulkItems.value.length || bulkResults.value.length) return;
+  bulkBusy.value = true;
+  try {
+    bulkResults.value = (await deliveryListService.sendEitaaInvoicesBulk(bulkItems.value, bulkFormat.value)).data.results;
+    toast.info('نتیجه ارسال هر فاکتور را در گروه بررسی و تأیید کنید');
+  } catch (error) { toast.error(getApiErrorMessage(error, 'ارسال گروهی انجام نشد')); }
+  finally { bulkBusy.value = false; }
+}
+
+async function confirmBulkItem(item, delivered) {
+  if (bulkBusy.value) return;
+  bulkBusy.value = true;
+  try {
+    const result = (await deliveryListService.confirmEitaaInvoice(item.list_id, item.invoice_id, delivered)).data;
+    const index = bulkResults.value.findIndex((row) => Number(row.invoice_id) === Number(item.invoice_id));
+    bulkResults.value[index] = { ...bulkResults.value[index], dispatch: result.dispatch };
+    await draftStore.fetchLists({ silent: true });
+  } catch (error) { toast.error(getApiErrorMessage(error, 'تأیید ارسال انجام نشد')); }
+  finally { bulkBusy.value = false; }
+}
 
 async function openCustomerForm() {
   try {
@@ -443,8 +561,12 @@ async function handleIssueInvoice(payload) {
   const result = await draftStore.issueInvoice(invoiceTargetList.value.id, payload);
   issuingInvoice.value = false;
   if (!result.success) return toast.error(result.message);
+  const issuedList = invoiceTargetList.value;
   closeInvoiceIssueModal();
   toast.success(`فاکتور ${result.data.invoice.invoice_number} صادر شد`);
+  sendTargetList.value = issuedList;
+  sendInvoice.value = result.data.invoice;
+  showInvoiceSendModal.value = true;
 }
 
 async function handleExcludeInvoiceItems(ids) {
@@ -486,6 +608,12 @@ async function handleInvoiceSend(payload) {
   if (!result.success) return toast.error(result.message);
   sendInvoice.value = result.data.invoice;
   toast.success('ارسال فاکتور ثبت شد');
+}
+
+async function handleEitaaUpdated(result) {
+  sendInvoice.value = result.invoice;
+  await draftStore.fetchLists({ silent: true });
+  toast.success(result.invoice.send_status === 'SENT' ? 'ارسال فاکتور تأیید شد' : 'نتیجه ارسال ثبت شد');
 }
 
 async function confirmResetInvoiceSend() {

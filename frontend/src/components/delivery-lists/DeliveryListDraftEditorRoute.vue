@@ -84,15 +84,39 @@
               <span class="draft-night-before__switch" aria-hidden="true"><span></span></span>
               <strong>شب قبل</strong>
             </label>
-            <span class="draft-id-badge">
-              {{ loadedListNumber ? `شماره لیست ${loadedListNumber}` : 'شماره لیست: بعد از تحویل' }}
-            </span>
-            <span class="draft-save-status" :class="saveStatusClass" role="status" aria-live="polite">{{ saveStatusText }}</span>
           </div>
-          <label class="draft-field draft-field--notes draft-field--row-two-notes">
-            <span class="draft-field__label">توضیحات کلی لیست</span>
-            <input v-model.trim="form.notes" class="draft-field__control" type="text" maxlength="5000"
-              placeholder="یادداشت اختیاری برای این لیست" />
+          <label class="draft-field draft-field--recipient">
+            <span class="draft-field__label">تحویل‌گیرنده (اختیاری)</span>
+            <div class="draft-customer-control">
+              <input v-model="form.recipientName" type="text" maxlength="255"
+                placeholder="نام را جست‌وجو یا تایپ کنید" autocomplete="off" role="combobox"
+                aria-autocomplete="list" aria-controls="recipient-search-results" :aria-expanded="recipientSearchOpen"
+                :aria-activedescendant="activeRecipientOptionId" @focus="openRecipientSearch"
+                @input="recipientActiveIndex = -1" @blur="closeRecipientSearch"
+                @keydown.down.prevent="moveRecipientSelection(1)" @keydown.up.prevent="moveRecipientSelection(-1)"
+                @keydown.enter.prevent="selectHighlightedRecipient"
+                @keydown.escape.prevent="closeRecipientSearchImmediately" />
+            </div>
+            <div v-if="recipientSearchOpen" id="recipient-search-results" class="draft-customer-results" role="listbox">
+              <button v-for="(customerOption, recipientIndex) in filteredRecipients"
+                :id="recipientOptionId(customerOption)" :key="customerOption.id" type="button" role="option"
+                :class="{ 'draft-customer-result--active': recipientActiveIndex === recipientIndex }"
+                :aria-selected="recipientActiveIndex === recipientIndex" @mouseenter="recipientActiveIndex = recipientIndex"
+                @mousedown.prevent="selectRecipient(customerOption)">
+                <span class="draft-customer-result__identity">
+                  <span class="draft-customer-result__name">
+                    <strong>{{ customerOption.name }}</strong>
+                    <small v-if="customerOption.referrer">معرف: {{ customerOption.referrer }}</small>
+                  </span>
+                </span>
+                <span class="draft-customer-result__meta">
+                  <small class="draft-customer-result__phone">{{ customerOption.phone || 'بدون شماره تماس' }}</small>
+                </span>
+              </button>
+              <div v-if="!filteredRecipients.length" class="draft-customer-results__empty">
+                نامی پیدا نشد؛ می‌توانید همین متن را به‌عنوان تحویل‌گیرنده ثبت کنید.
+              </div>
+            </div>
           </label>
           <label class="draft-field draft-field--row-two-date">
             <span class="draft-field__label">تاریخ تقریبی برگشت</span>
@@ -102,6 +126,13 @@
             <span class="draft-field__label">ساعت تقریبی برگشت</span>
             <TimePicker24 v-model="form.expectedReturnTime" input-class="draft-field__control" />
           </label>
+          <div class="draft-notes-area">
+            <label class="draft-field draft-field--notes draft-field--row-two-notes">
+              <span class="draft-field__label">توضیحات لیست</span>
+              <input v-model.trim="form.notes" class="draft-field__control" type="text" maxlength="5000"
+                placeholder="یادداشت اختیاری برای این لیست" />
+            </label>
+          </div>
         </div>
 
         <div ref="itemsSection" class="draft-table-wrap">
@@ -257,6 +288,8 @@
               :disabled="returning || !pendingReturnCount" @click="openReturnConfirm">
               ثبت دریافت‌ها
             </button>
+            <span v-if="loadedListNumber" class="draft-id-badge">شماره لیست {{ loadedListNumber }}</span>
+            <span class="draft-save-status" :class="saveStatusClass" role="status" aria-live="polite">{{ saveStatusText }}</span>
           </div>
           <div class="draft-price-summary">
             <div class="draft-estimated-price">
@@ -478,6 +511,8 @@ const finalizing = ref(false);
 const showFinalizeConfirm = ref(false);
 const showCustomerModal = ref(false);
 const customerSearchOpen = ref(false);
+const recipientSearchOpen = ref(false);
+const recipientActiveIndex = ref(-1);
 const customerActiveIndex = ref(-1);
 const customerInputRef = ref(null);
 const selectedCustomerFinancial = ref(null);
@@ -528,6 +563,7 @@ let localItemCounter = 0;
 const form = reactive({
   customerId: null,
   customerName: '',
+  recipientName: '',
   deliveryDate: '',
   deliveryTime: '',
   expectedReturnDate: '',
@@ -551,6 +587,53 @@ const filteredCustomers = computed(() => {
       || String(customerOption.referrer || '').toLowerCase().includes(query))
     .slice(0, 8);
 });
+const filteredRecipients = computed(() => {
+  const query = form.recipientName.trim().toLowerCase();
+  const phoneQuery = normalizePhone(form.recipientName);
+  return invoiceStore.customers.filter((customer) =>
+    !query || String(customer.name || '').toLowerCase().includes(query)
+    || (phoneQuery && normalizePhone(customer.phone).includes(phoneQuery))
+    || String(customer.referrer || '').toLowerCase().includes(query)).slice(0, 8);
+});
+
+const activeRecipientOptionId = computed(() => {
+  if (!recipientSearchOpen.value || recipientActiveIndex.value < 0) return undefined;
+  const customer = filteredRecipients.value[recipientActiveIndex.value];
+  return customer ? recipientOptionId(customer) : undefined;
+});
+
+function recipientOptionId(customer) { return `recipient-option-${customer.id}`; }
+function openRecipientSearch() {
+  recipientSearchOpen.value = true;
+  if (recipientActiveIndex.value >= filteredRecipients.value.length) recipientActiveIndex.value = -1;
+}
+function closeRecipientSearchImmediately() {
+  recipientSearchOpen.value = false;
+  recipientActiveIndex.value = -1;
+}
+function closeRecipientSearch() { window.setTimeout(closeRecipientSearchImmediately, 120); }
+function moveRecipientSelection(direction) {
+  const results = filteredRecipients.value;
+  recipientSearchOpen.value = true;
+  if (!results.length) {
+    recipientActiveIndex.value = -1;
+    return;
+  }
+  const current = recipientActiveIndex.value;
+  recipientActiveIndex.value = current < 0 || current >= results.length
+    ? (direction > 0 ? 0 : results.length - 1)
+    : (current + direction + results.length) % results.length;
+  nextTick(() => document.getElementById(activeRecipientOptionId.value)?.scrollIntoView({ block: 'nearest' }));
+}
+function selectHighlightedRecipient() {
+  if (!recipientSearchOpen.value) return;
+  const selected = filteredRecipients.value[recipientActiveIndex.value] || filteredRecipients.value[0];
+  if (selected) selectRecipient(selected);
+}
+function selectRecipient(customer) {
+  form.recipientName = customer.name;
+  closeRecipientSearchImmediately();
+}
 
 const selectedCustomer = computed(() => invoiceStore.customers
   .find((customer) => Number(customer.id) === Number(form.customerId)) || null);
@@ -652,6 +735,7 @@ async function hydrateDraft(draft) {
     : null;
   form.customerId = draft.customer_id || requestedCustomer?.id || null;
   form.customerName = draft.customer_name || draft.customer_name_snapshot || requestedCustomer?.name || '';
+  form.recipientName = draft.recipient_name || '';
   form.deliveryDate = draft.delivered_at ? toPersianDate(String(draft.delivered_at).slice(0, 10)) : defaultDate;
   form.deliveryTime = draft.delivered_at ? String(draft.delivered_at).slice(11, 16) : `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   billingCutoffMinutes.value = Number.isFinite(Number(draft.billing_cutoff_minutes_snapshot))
@@ -753,6 +837,7 @@ function buildPayload() {
     version: currentVersion.value,
     customer_id: form.customerId || null,
     customer_name_snapshot: form.customerName || null,
+    recipient_name: form.recipientName.trim() || null,
     delivered_at: combineDateTime(form.deliveryDate, form.deliveryTime),
     expected_return_at: combineDateTime(form.expectedReturnDate, form.expectedReturnTime),
     night_before: form.nightBefore,
@@ -1459,12 +1544,9 @@ function formatSavedTime(value) {
 
 .draft-list-meta {
   grid-column: span 4;
-  display: flex;
   min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-start;
-  gap: .35rem;
+  height: 3.25rem;
+  width: min(8.5rem, calc((100% - .75rem) / 2 - .75rem));
 }
 
 .draft-information-grid {
@@ -1500,6 +1582,29 @@ function formatSavedTime(value) {
   grid-column: span 4;
 }
 
+.draft-field--recipient {
+  z-index: 35;
+  grid-column: span 4;
+}
+
+.draft-field--recipient .draft-customer-control input {
+  direction: rtl;
+  text-align: right;
+}
+
+.draft-notes-area {
+  grid-column: span 4;
+  min-width: 0;
+  width: 100%;
+  height: 3.25rem;
+}
+
+.draft-notes-area .draft-field--notes {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
 .draft-field--row-one-date,
 .draft-field--row-one-time,
 .draft-field--row-two-date,
@@ -1508,11 +1613,10 @@ function formatSavedTime(value) {
 }
 
 .draft-night-before.draft-night-before--compact {
-  min-height: 2.75rem;
-  width: auto;
-  flex: 0 0 auto;
+  height: 3.25rem;
+  width: 100%;
   justify-content: center;
-  padding-inline: .5rem;
+  padding-inline: .75rem;
 }
 
 .draft-field--row-two-notes {
@@ -3102,10 +3206,18 @@ function formatSavedTime(value) {
   }
 
   .draft-field--row-one-customer,
+  .draft-field--recipient,
   .draft-list-meta,
+  .draft-notes-area,
   .draft-field--row-two-notes {
     grid-column: span 2;
   }
+
+  .draft-list-meta { grid-row: 3; }
+  .draft-notes-area { grid-row: 4; }
+  .draft-field--recipient { grid-row: 5; }
+  .draft-field--row-two-date,
+  .draft-field--row-two-time { grid-row: 6; }
 
   .draft-field--row-one-date,
   .draft-field--row-one-time,

@@ -29,6 +29,15 @@
         </div>
 
         <label class="edit-field edit-field--full">
+          <span>تحویل‌گیرنده (اختیاری)</span>
+          <input v-model="form.recipientName" class="edit-control" type="text" maxlength="255"
+            list="edit-list-recipient-options" placeholder="نام را جست‌وجو یا تایپ کنید" :disabled="saving" />
+          <datalist id="edit-list-recipient-options">
+            <option v-for="customer in activeCustomers" :key="customer.id" :value="customer.name" />
+          </datalist>
+        </label>
+
+        <label class="edit-field edit-field--full">
           <span>مجموع قیمت لیست</span>
           <span class="price-control-wrap">
             <input v-model="form.dailyTotal" class="edit-control price-control" type="text" inputmode="numeric"
@@ -96,6 +105,7 @@ const customerActiveIndex = ref(-1);
 const form = reactive({
   customerId: '',
   customerName: '',
+  recipientName: '',
   deliveryDate: '',
   deliveryTime: '',
   nightBefore: false,
@@ -129,6 +139,7 @@ watch(() => [props.isOpen, props.list], ([open, list]) => {
   form.customerId = list.customer_id ? String(list.customer_id) : '';
   form.customerName = activeCustomers.value.find((customer) => String(customer.id) === form.customerId)?.name
     || list.customer_name || list.customer_name_snapshot || '';
+  form.recipientName = list.recipient_name || '';
   form.deliveryDate = datePart(list.delivered_at);
   form.deliveryTime = timePart(list.delivered_at);
   form.nightBefore = Boolean(list.night_before);
@@ -157,6 +168,7 @@ function submitForm() {
     total_price_toman: targetTotal,
     customer_id: Number(customer.id),
     customer_name_snapshot: customer.name,
+    recipient_name: form.recipientName.trim() || null,
     delivered_at: combineDateTime(form.deliveryDate, form.deliveryTime),
     expected_return_at: combineDateTime(form.expectedReturnDate, form.expectedReturnTime),
     night_before: form.nightBefore,

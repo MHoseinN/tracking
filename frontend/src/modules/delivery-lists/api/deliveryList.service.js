@@ -121,6 +121,18 @@ export const deliveryListService = {
   updateInvoiceSendStatus(id, invoiceId, payload) {
     return api.patch(`/delivery-lists/${id}/invoices/${invoiceId}/send-status`, payload);
   },
+  previewEitaaInvoice(id, invoiceId, format, salutation) {
+    return api.get(`/delivery-lists/${id}/invoices/${invoiceId}/eitaa-preview`, { params: { format, salutation } });
+  },
+  sendEitaaInvoice(id, invoiceId, format, salutation, text) {
+    return api.post(`/delivery-lists/${id}/invoices/${invoiceId}/eitaa-send`, { format, salutation, ...(format === 'TEXT' ? { text } : {}) });
+  },
+  sendEitaaInvoicesBulk(invoices, format) {
+    return api.post('/delivery-lists/eitaa/bulk-send', { invoices, format });
+  },
+  confirmEitaaInvoice(id, invoiceId, delivered) {
+    return api.post(`/delivery-lists/${id}/invoices/${invoiceId}/eitaa-confirm`, { delivered });
+  },
   getSettlement(id) { return api.get(`/delivery-lists/${id}/settlement`); },
   recordPayment(id, payload) { return api.post(`/delivery-lists/${id}/payments`, payload); },
   voidPayment(id, paymentId) { return api.post(`/delivery-lists/${id}/payments/${paymentId}/void`); },
