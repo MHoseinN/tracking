@@ -3,6 +3,8 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const rateLimit = require('express-rate-limit');
+const fs = require('fs');
+const path = require('path');
 
 const { initDatabase } = require('./db/init');
 const authRoutes = require('./routes/authRoutes');
@@ -34,14 +36,16 @@ function isLocalDevelopmentOrigin(origin) {
   }
 }
 
-app.use(cors({
+app.use((req, res, next) => cors({
   origin: (origin, callback) => {
-    if (!origin) return callback(null, true);
-    if (allowedOrigins.includes(origin) || isLocalDevelopmentOrigin(origin)) return callback(null, true);
-    callback(new Error('Not allowed by CORS'));
+    const sameOrigin = origin === `${req.protocol}://${req.get('host')}`;
+    if (!origin || sameOrigin || allowedOrigins.includes(origin) || isLocalDevelopmentOrigin(origin)) {
+      return callback(null, true);
+    }
+    return callback(new Error('Not allowed by CORS'));
   },
   credentials: true
-}));
+})(req, res, next));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
@@ -79,6 +83,16 @@ app.use('/api/damaged-assets', apiLimiter, damagedAssetRoutes);
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
+
+// Serve the built Vue app from the same origin as the API on the Surface.
+const frontendDist = path.resolve(__dirname, '../../frontend/dist');
+if (fs.existsSync(path.join(frontendDist, 'index.html'))) {
+  app.use(express.static(frontendDist));
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api/')) return next();
+    return res.sendFile(path.join(frontendDist, 'index.html'));
+  });
+}
 
 // 404 handler
 app.use((req, res) => {
