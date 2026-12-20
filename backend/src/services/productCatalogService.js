@@ -276,6 +276,21 @@ function createProductCatalogService(db) {
     return serializeProduct(getProduct(id));
   }
 
+  const updateProductsTransaction = db.transaction((items, changedByUserId) => {
+    const ids = new Set();
+    return items.map(({ id, ...payload }) => {
+      if (ids.has(Number(id))) throw new ProductCatalogError('هر محصول فقط یک بار قابل ویرایش است');
+      ids.add(Number(id));
+      updateProductTransaction(id, payload, changedByUserId);
+      return serializeProduct(getProduct(id));
+    });
+  });
+
+  function updateProducts(items, changedByUserId) {
+    if (!Array.isArray(items) || !items.length) throw new ProductCatalogError('محصولی برای ویرایش انتخاب نشده است');
+    return { products: updateProductsTransaction(items, changedByUserId) };
+  }
+
   function deleteProduct(id) {
     getProduct(id);
     db.prepare(`
@@ -432,6 +447,7 @@ function createProductCatalogService(db) {
     deleteCategory,
     createProduct,
     updateProduct,
+    updateProducts,
     deleteProduct,
     getPriceHistory,
     listPriceVersions,

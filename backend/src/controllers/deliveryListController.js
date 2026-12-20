@@ -177,23 +177,6 @@ async function sendEitaaInvoice(req, res) {
   } catch (error) { return handleError(error, res); }
 }
 
-async function sendEitaaInvoicesBulk(req, res) {
-  if (hasValidationErrors(req, res)) return undefined;
-  const results = [];
-  const seen = new Set();
-  for (const item of req.body.invoices) {
-    if (seen.has(item.invoice_id)) continue;
-    seen.add(item.invoice_id);
-    try {
-      results.push(await eitaaInvoiceService.send(item.list_id, item.invoice_id, req.body.format, req.user.id, item.salutation, item.text));
-    } catch (error) {
-      results.push({ list_id: item.list_id, invoice_id: item.invoice_id,
-        error: error instanceof DeliveryListDraftError ? error.message : 'وضعیت ارسال نامشخص است؛ گروه ایتا را بررسی کنید' });
-    }
-  }
-  return res.json({ results });
-}
-
 function confirmEitaaInvoice(req, res) {
   if (hasValidationErrors(req, res)) return undefined;
   try {
@@ -328,7 +311,6 @@ module.exports = {
   updateInvoiceSendStatus,
   previewEitaaInvoice,
   sendEitaaInvoice,
-  sendEitaaInvoicesBulk,
   confirmEitaaInvoice,
   getSettlement,
   recordPayment,

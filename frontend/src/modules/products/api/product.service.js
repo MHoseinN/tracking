@@ -4,6 +4,7 @@ export const productService = {
   getCatalog() { return api.get('/products'); },
   createProduct(payload) { return api.post('/products', payload); },
   updateProduct(id, payload) { return api.put(`/products/${id}`, payload); },
+  updateProducts(items) { return api.put('/products/bulk', { items }); },
   deleteProduct(id) { return api.delete(`/products/${id}`); },
   getPriceHistory(id) { return api.get(`/products/${id}/price-history`); },
   getPriceVersions() { return api.get('/products/price-versions'); },

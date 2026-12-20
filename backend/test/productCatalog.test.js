@@ -137,6 +137,29 @@ test('product tags are saved, edited, and limited to Latin letters and numbers',
   }
 });
 
+test('bulk product edits save together and roll back on an invalid row', () => {
+  const db = createDatabase();
+  try {
+    const service = createProductCatalogService(db);
+    const first = service.createProduct({ name: 'دوربین', tag: 'a7iv', daily_price_toman: 100 }, 1);
+    const second = service.createProduct({ name: 'لنز', tag: 'lens', daily_price_toman: 200 }, 1);
+    assert.throws(() => service.updateProducts([
+      { id: first.id, name: 'دوربین جدید', tag: 'a7v', daily_price_toman: 150 },
+      { id: second.id, name: 'لنز جدید', tag: 'فارسی', daily_price_toman: 250 }
+    ], 1), ProductCatalogError);
+    assert.equal(service.listProducts().find((item) => item.id === first.id).name, 'دوربین');
+    const result = service.updateProducts([
+      { id: first.id, name: 'دوربین جدید', tag: 'a7v', daily_price_toman: 150 },
+      { id: second.id, name: 'لنز جدید', tag: 'lens', daily_price_toman: 250 }
+    ], 1);
+    assert.equal(result.products.length, 2);
+    assert.equal(service.getPriceHistory(first.id).length, 2);
+    assert.equal(service.getPriceHistory(second.id).length, 2);
+  } finally {
+    db.close();
+  }
+});
+
 test('price versions snapshot the complete catalog and update changed prices atomically', () => {
   const db = createDatabase();
   try {

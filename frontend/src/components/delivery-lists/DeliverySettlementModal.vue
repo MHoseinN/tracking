@@ -44,8 +44,8 @@
               <label class="space-y-1"><span class="text-sm font-semibold text-slate-700">روش پرداخت</span><select v-model="form.payment_method" class="h-10 w-full rounded border border-slate-300 px-3 text-sm"><option value="CASH">نقدی</option><option value="POS">کارت‌خوان</option><option value="CARD_TRANSFER">کارت‌به‌کارت</option><option value="OTHER">سایر</option></select></label>
               <label class="space-y-1"><span class="text-sm font-semibold text-slate-700">اتصال به فاکتور</span><select v-model="form.invoice_id" class="h-10 w-full rounded border border-slate-300 px-3 text-sm"><option value="">کل لیست / بیعانه</option><option v-for="invoice in summary?.invoices" :key="invoice.id" :value="invoice.id">{{ invoice.invoice_number }}</option></select></label>
               <label class="space-y-1"><span class="text-sm font-semibold text-slate-700">شماره پیگیری</span><input v-model.trim="form.reference_number" type="text" maxlength="255" class="h-10 w-full rounded border border-slate-300 px-3" /></label>
-              <div class="w-48 max-w-full space-y-1"><span class="text-sm font-semibold text-slate-700">تاریخ پرداخت</span><JalaliDatePicker v-model="form.paid_date" input-class="!h-10 bg-white" /></div>
-              <div class="w-40 max-w-full space-y-1"><span class="text-sm font-semibold text-slate-700">ساعت پرداخت</span><TimePicker24 v-model="form.paid_time" input-class="!h-10" /></div>
+              <div class="payment-picker-field w-full space-y-1"><span class="text-sm font-semibold text-slate-700">تاریخ پرداخت</span><JalaliDatePicker v-model="form.paid_date" input-class="!h-10 bg-white" /></div>
+              <div class="payment-picker-field w-full space-y-1"><span class="text-sm font-semibold text-slate-700">ساعت پرداخت</span><TimePicker24 v-model="form.paid_time" input-class="!h-10" /></div>
               <label class="space-y-1 sm:col-span-2 lg:col-span-3"><span class="text-sm font-semibold text-slate-700">توضیحات</span><input v-model.trim="form.notes" type="text" maxlength="2000" class="h-10 w-full rounded border border-slate-300 px-3" /></label>
             </div>
             <p v-if="errorMessage" class="mx-4 mb-3 rounded bg-rose-50 px-3 py-2 text-sm text-rose-700">{{ errorMessage }}</p>
@@ -144,3 +144,9 @@ function formatDateTime(value) {
   return `${toPersianDate(localDate)} - ${localTime}`;
 }
 </script>
+
+<style scoped>
+.payment-picker-field :deep(.jalali-picker),
+.payment-picker-field :deep(.jalali-picker__field),
+.payment-picker-field :deep(.time-picker-24) { height: 2.75rem; }
+</style>
