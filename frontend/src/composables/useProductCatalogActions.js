@@ -69,6 +69,7 @@ export function useProductCatalogActions({ catalogStore, toast, reloadData, sele
         const undoResult = isEdit
           ? await catalogStore.updateProduct(previousProduct.id, {
             name: previousProduct.name,
+            tag: previousProduct.tag,
             daily_price_toman: previousProduct.daily_price_toman,
             category_id: previousProduct.category_id || null,
             notes: previousProduct.notes || null,
@@ -116,6 +117,7 @@ export function useProductCatalogActions({ catalogStore, toast, reloadData, sele
       handler: async () => {
         const undoResult = await catalogStore.createProduct({
           name: snapshot.name,
+          tag: snapshot.tag,
           daily_price_toman: snapshot.daily_price_toman,
           category_id: snapshot.category_id || null,
           notes: snapshot.notes || null,

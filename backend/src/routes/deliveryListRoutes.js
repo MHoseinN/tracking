@@ -21,7 +21,6 @@ const {
   updateInvoiceSendStatus,
   previewEitaaInvoice,
   sendEitaaInvoice,
-  sendEitaaInvoicesBulk,
   confirmEitaaInvoice,
   getSettlement,
   recordPayment,
@@ -38,14 +37,6 @@ const idValidation = param('id').isInt({ min: 1 });
 router.get('/drafts', listDrafts);
 router.post('/drafts', createDraft);
 router.get('/events', subscribeDeliveryListEvents);
-router.post('/eitaa/bulk-send', [
-  body('format').isIn(['TEXT', 'IMAGE']),
-  body('invoices').isArray({ min: 1, max: 30 }),
-  body('invoices.*.list_id').isInt({ min: 1 }),
-  body('invoices.*.invoice_id').isInt({ min: 1 }),
-  body('invoices.*.salutation').optional().isIn(['MR', 'MS']),
-  body('invoices.*.text').optional().isString().isLength({ min: 1, max: 3900 })
-], sendEitaaInvoicesBulk);
 router.get('/', listDeliveryLists);
 router.get('/:id', [idValidation], getList);
 router.put('/:id/draft', [

@@ -14,6 +14,7 @@ const returnItemInvoiceExclusionMigration = require('./013-return-item-invoice-e
 const eitaaInvoiceDispatchesMigration = require('./014-eitaa-invoice-dispatches');
 const eitaaDispatchErrorMigration = require('./015-eitaa-dispatch-error');
 const deliveryRecipientMigration = require('./016-delivery-recipient');
+const productTagMigration = require('./017-product-tag');
 
 const migrations = [
   deliveryWorkflowMigration,
@@ -31,7 +32,8 @@ const migrations = [
   returnItemInvoiceExclusionMigration,
   eitaaInvoiceDispatchesMigration,
   eitaaDispatchErrorMigration,
-  deliveryRecipientMigration
+  deliveryRecipientMigration,
+  productTagMigration
 ];
 
 function ensureMigrationTable(db) {

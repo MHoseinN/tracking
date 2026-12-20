@@ -3,17 +3,18 @@
     <template #filters>
       <AppFilterBar columns-class="md:grid-cols-3">
         <label class="app-filter-field"><span class="app-filter-label">جستجوی محصول</span>
-          <input :value="searchQuery" class="app-filter-control" type="search" placeholder="نام محصول یا دسته‌بندی"
+          <input :value="searchQuery" class="app-filter-control" type="search" placeholder="نام محصول، تگ یا دسته‌بندی"
             @input="$emit('update:search-query', $event.target.value)" /></label>
       </AppFilterBar>
     </template>
     <AppDataTable class="products-table" :class="editable ? 'products-table--editable' : 'products-table--readonly'"
-      :column-count="editable ? 5 : 4" :loading="loading" :empty="!products.length" min-width="100%"
+      :column-count="editable ? 6 : 5" :loading="loading" :empty="!products.length" min-width="100%"
       loading-message="در حال بارگذاری محصولات..." empty-message="محصولی با این فیلتر پیدا نشد.">
       <template #head>
         <tr>
           <th>ردیف</th>
           <th>نام محصول</th>
+          <th>تگ / نشانه</th>
           <th>دسته‌بندی</th>
           <th>قیمت یک روز</th>
           <th v-if="editable">عملیات</th>
@@ -23,6 +24,7 @@
       <tr v-for="(product, index) in products" :key="product.id" class="app-table-row">
         <td class="text-center font-bold text-slate-500">{{ (rowStartIndex + index + 1).toLocaleString('fa-IR') }}</td>
         <td class="font-black text-slate-900">{{ product.name }}</td>
+        <td dir="ltr" class="text-center">{{ product.tag || '—' }}</td>
         <td>{{ product.category_name || 'بدون دسته‌بندی' }}</td>
         <td class="text-center font-black text-emerald-700">{{ formatPrice(product.daily_price_toman) }}</td>
         <td v-if="editable">
@@ -92,30 +94,33 @@ function formatPrice(value) { return `${Math.round(Number(value) || 0).toLocaleS
 }
 
 .products-table--editable :deep(th:nth-child(2)) {
-  width: 30%;
+  width: 27%;
 }
 
 .products-table--editable :deep(th:nth-child(3)) {
-  width: 24%;
-}
-
-.products-table--editable :deep(th:nth-child(4)) {
-  width: 23%;
-}
-
-.products-table--editable :deep(th:nth-child(5)) {
   width: 15%;
 }
 
+.products-table--editable :deep(th:nth-child(4)) {
+  width: 20%;
+}
+
+.products-table--editable :deep(th:nth-child(5)) {
+  width: 18%;
+}
+
+.products-table--editable :deep(th:nth-child(6)) { width: 12%; }
+
 .products-table--readonly :deep(th:nth-child(1)) { width: 8%; }
-.products-table--readonly :deep(th:nth-child(2)) { width: 38%; }
-.products-table--readonly :deep(th:nth-child(3)) { width: 27%; }
-.products-table--readonly :deep(th:nth-child(4)) { width: 27%; }
+.products-table--readonly :deep(th:nth-child(2)) { width: 33%; }
+.products-table--readonly :deep(th:nth-child(3)) { width: 18%; }
+.products-table--readonly :deep(th:nth-child(4)) { width: 21%; }
+.products-table--readonly :deep(th:nth-child(5)) { width: 20%; }
 
 @media (max-width: 767px) {
 
-  .products-table :deep(th:nth-child(3)),
-  .products-table :deep(td:nth-child(3)) {
+  .products-table :deep(th:nth-child(4)),
+  .products-table :deep(td:nth-child(4)) {
     display: none;
   }
 
@@ -124,18 +129,21 @@ function formatPrice(value) { return `${Math.round(Number(value) || 0).toLocaleS
   }
 
   .products-table--editable :deep(th:nth-child(2)) {
-    width: 40%;
+    width: 36%;
   }
 
   .products-table--editable :deep(th:nth-child(4)) {
-    width: 30%;
+    width: 22%;
   }
 
   .products-table--editable :deep(th:nth-child(5)) {
     width: 20%;
   }
+  .products-table--editable :deep(th:nth-child(3)) { width: 16%; }
+  .products-table--editable :deep(th:nth-child(6)) { width: 16%; }
   .products-table--readonly :deep(th:nth-child(1)) { width: 12%; }
-  .products-table--readonly :deep(th:nth-child(2)) { width: 52%; }
-  .products-table--readonly :deep(th:nth-child(4)) { width: 36%; }
+  .products-table--readonly :deep(th:nth-child(2)) { width: 40%; }
+  .products-table--readonly :deep(th:nth-child(3)) { width: 20%; }
+  .products-table--readonly :deep(th:nth-child(5)) { width: 28%; }
 }
 </style>

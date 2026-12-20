@@ -3,6 +3,7 @@
     <AppRouteHeader>
       <AppButton variant="secondary" block @click="router.push('/products')">بازگشت</AppButton>
       <AppButton variant="primary" block @click="openProductModal()">افزودن محصول</AppButton>
+      <AppButton variant="info" block :disabled="!catalogStore.products.length" @click="showBulkEdit = true">ویرایش گروهی محصولات</AppButton>
       <AppButton variant="primary" block @click="openCategoryModal()">افزودن دسته‌بندی</AppButton>
       <AppButton variant="secondary" block :disabled="!selectedCategoryObject" @click="openCategoryModal(selectedCategoryObject)">ویرایش دسته‌بندی</AppButton>
       <AppButton variant="secondary" block :disabled="!selectedCategoryObject" @click="openCategoryModal({ parent_id: selectedCategoryObject?.id || null })">افزودن زیرشاخه</AppButton>
@@ -31,6 +32,10 @@
     <ProductFormModal :is-open="showProductModal" :product="selectedProduct" :categories="flatCategoryOptions"
       :saving="savingProduct" @close="closeProductModal" @save="handleSaveProduct" />
 
+    <ProductBulkEditModal :is-open="showBulkEdit" :products="catalogStore.products"
+      :categories="flatCategoryOptions" :saving="savingBulkEdit" :save-items="saveBulkItems"
+      @close="showBulkEdit = false" @saved="finishBulkEdit" />
+
     <ConfirmModal :is-open="showDeleteCategoryModal" title="حذف دسته‌بندی"
       :message="selectedCategoryObject ? `آیا دسته‌بندی «${selectedCategoryObject.name}» حذف شود؟` : 'آیا این دسته‌بندی حذف شود؟'"
       :loading="deleting" @confirm="handleDeleteCategory(selectedCategoryObject)"
@@ -53,6 +58,7 @@ import ConfirmModal from '../ConfirmModal.vue';
 import AppButton from '../ui/AppButton.vue';
 import ProductCategoryModal from './ProductCategoryModal.vue';
 import ProductFormModal from './ProductFormModal.vue';
+import ProductBulkEditModal from './ProductBulkEditModal.vue';
 import UndoBar from '../UndoBar.vue';
 import ProductCatalogList from './ProductCatalogList.vue';
 import ProductCatalogSidebar from './ProductCatalogSidebar.vue';
@@ -68,6 +74,8 @@ const catalogStore = useProductCatalogStore();
 const productSearch = ref('');
 const selectedCategoryId = ref(null);
 const tableSectionRef = ref(null);
+const showBulkEdit = ref(false);
+const savingBulkEdit = ref(false);
 
 onMounted(async () => {
   await loadData();
@@ -97,6 +105,7 @@ const visibleProducts = computed(() => {
   return catalogStore.products.filter((product) => {
     const matchesSearch = !query
       || String(product.name || '').toLowerCase().includes(query)
+      || String(product.tag || '').toLowerCase().includes(query)
       || String(product.category_name || '').toLowerCase().includes(query);
 
     const matchesCategory = !selectedCategoryId.value || String(product.category_id) === String(selectedCategoryId.value)
@@ -150,6 +159,26 @@ function isCategoryDescendant(categoryId, selectedId) {
     current = categories.find((item) => String(item.id) === String(current.parent_id));
   }
   return false;
+}
+
+async function saveBulkItems(items) {
+  savingBulkEdit.value = true;
+  try {
+    const result = await catalogStore.updateProducts(items);
+    if (result.success) {
+      const updated = new Map((result.data?.products || []).map((product) => [Number(product.id), product]));
+      catalogStore.products = catalogStore.products.map((product) => updated.get(Number(product.id)) || product);
+    }
+    return result;
+  } finally {
+    savingBulkEdit.value = false;
+  }
+}
+
+async function finishBulkEdit(count) {
+  showBulkEdit.value = false;
+  await loadData();
+  toast.success(`${count.toLocaleString('fa-IR')} محصول ویرایش شد`);
 }
 
 </script>

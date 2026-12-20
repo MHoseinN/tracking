@@ -36,6 +36,9 @@ export const useProductCatalogStore = defineStore('productCatalog', {
     updateProduct(id, payload) {
       return withActionResult(() => productService.updateProduct(id, payload), 'خطا در ویرایش محصول');
     },
+    updateProducts(items) {
+      return withActionResult(() => productService.updateProducts(items), 'خطا در ویرایش محصولات');
+    },
     deleteProduct(id) {
       return withActionResult(() => productService.deleteProduct(id), 'خطا در حذف محصول');
     },

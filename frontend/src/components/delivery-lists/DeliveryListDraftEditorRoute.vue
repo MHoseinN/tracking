@@ -167,7 +167,7 @@
                     <input v-model.trim="rowSearchState[item.localKey].query" type="search" :data-product-search="index"
                       role="combobox" aria-autocomplete="list" :aria-expanded="rowSearchState[item.localKey].open"
                       :aria-controls="`product-results-${item.localKey}`"
-                      :aria-activedescendant="activeProductOptionId(item)" placeholder="جست‌وجوی نام محصول..."
+                      :aria-activedescendant="activeProductOptionId(item)" placeholder="جست‌وجوی نام یا تگ محصول..."
                       @focus="openRowSearch(item)" @input="handleRowSearchInput(item)" @blur="closeRowSearch(item)"
                       @keydown.escape="rowSearchState[item.localKey].open = false"
                       @keydown.down.prevent="moveRowSearchSelection(item, 1)"
@@ -183,6 +183,7 @@
                         @mouseenter="setRowSearchSelection(item, resultIndex)"
                         @mousedown.prevent="selectProductForRow(item, product)">
                         <span class="draft-product-result__name">{{ product.name }}</span>
+                        <span v-if="product.tag" dir="ltr">{{ product.tag }}</span>
                         <strong>{{ formatCurrency(product.daily_price_toman) }}</strong>
                       </button>
                       <div v-if="!searchableProductsForRow(item).length" class="draft-product-results__empty">محصولی با
@@ -1038,7 +1039,8 @@ function searchableProductsForRow(item) {
   const query = String(rowSearchState[item.localKey]?.query || '').trim().toLowerCase();
   return productStore.products
     .filter((product) => !selectedIds.has(Number(product.id)))
-    .filter((product) => !query || String(product.name || '').toLowerCase().includes(query))
+    .filter((product) => !query || [product.name, product.tag].some(
+      (value) => String(value || '').toLowerCase().includes(query)))
     .slice(0, 8);
 }
 

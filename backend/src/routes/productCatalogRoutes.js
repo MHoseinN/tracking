@@ -8,6 +8,7 @@ const {
   deleteCategory,
   createProduct,
   updateProduct,
+  updateProducts,
   deleteProduct,
   getPriceHistory,
   listPriceVersions,
@@ -57,6 +58,14 @@ router.post('/', [
   body('is_active').optional().isBoolean(),
   body('price_change_reason').optional({ nullable: true }).isString().isLength({ max: 500 })
 ], createProduct);
+router.put('/bulk', [
+  body('items').isArray({ min: 1 }),
+  body('items.*.id').isInt({ min: 1 }),
+  body('items.*.name').isString().trim().isLength({ min: 1, max: 255 }),
+  body('items.*.tag').optional({ nullable: true }).isString().isLength({ max: 100 }),
+  body('items.*.daily_price_toman').isInt({ min: 0 }),
+  body('items.*.category_id').optional({ nullable: true }).isInt({ min: 1 })
+], updateProducts);
 router.put('/:id', [
   idValidation,
   body('name').optional().isString().trim().isLength({ min: 1, max: 255 }),

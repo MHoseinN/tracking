@@ -77,6 +77,15 @@ function updateProduct(req, res) {
   }
 }
 
+function updateProducts(req, res) {
+  if (hasValidationErrors(req, res)) return undefined;
+  try {
+    return res.json(catalogService.updateProducts(req.body.items, req.user.id));
+  } catch (error) {
+    return handleError(error, res);
+  }
+}
+
 function deleteProduct(req, res) {
   if (hasValidationErrors(req, res)) return undefined;
   try {
@@ -149,6 +158,7 @@ module.exports = {
   deleteCategory,
   createProduct,
   updateProduct,
+  updateProducts,
   deleteProduct,
   getPriceHistory,
   listPriceVersions,

@@ -127,9 +127,6 @@ export const deliveryListService = {
   sendEitaaInvoice(id, invoiceId, format, salutation, text) {
     return api.post(`/delivery-lists/${id}/invoices/${invoiceId}/eitaa-send`, { format, salutation, ...(format === 'TEXT' ? { text } : {}) });
   },
-  sendEitaaInvoicesBulk(invoices, format) {
-    return api.post('/delivery-lists/eitaa/bulk-send', { invoices, format });
-  },
   confirmEitaaInvoice(id, invoiceId, delivered) {
     return api.post(`/delivery-lists/${id}/invoices/${invoiceId}/eitaa-confirm`, { delivered });
   },
