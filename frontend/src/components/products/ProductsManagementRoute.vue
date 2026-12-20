@@ -97,6 +97,7 @@ const visibleProducts = computed(() => {
   return catalogStore.products.filter((product) => {
     const matchesSearch = !query
       || String(product.name || '').toLowerCase().includes(query)
+      || String(product.tag || '').toLowerCase().includes(query)
       || String(product.category_name || '').toLowerCase().includes(query);
 
     const matchesCategory = !selectedCategoryId.value || String(product.category_id) === String(selectedCategoryId.value)

@@ -47,7 +47,7 @@ const selectedCategoryObject = computed(() => catalogStore.categories.find(
 const visibleProducts = computed(() => {
   const query = productSearch.value.trim().toLowerCase();
   return catalogStore.products.filter((product) => {
-    const matchesSearch = !query || [product.name, product.category_name].some(
+    const matchesSearch = !query || [product.name, product.tag, product.category_name].some(
       (value) => String(value || '').toLowerCase().includes(query));
     if (!matchesSearch) return false;
     if (!selectedCategoryId.value) return true;

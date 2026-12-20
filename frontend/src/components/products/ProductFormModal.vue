@@ -5,7 +5,7 @@
       <div class="grid gap-4 sm:grid-cols-2">
         <AppFormField for-id="product-name" label="نام محصول" :error="errors.form" required>
           <template #default="{ controlId, describedBy }"><input :id="controlId" v-model.trim="form.name"
-            type="text" maxlength="255" placeholder="دوربین Sony A7 IV" class="app-input h-12"
+            type="text" maxlength="255" placeholder="دوربین آلفا ۷ مارک ۴" class="app-input h-12"
             :aria-describedby="describedBy" /></template>
         </AppFormField>
         <AppFormField for-id="product-price" label="قیمت یک روز (تومان)" required>
@@ -13,6 +13,12 @@
             type="number" min="0" step="1000" dir="ltr" class="app-input h-12 text-left" /></template>
         </AppFormField>
       </div>
+      <AppFormField for-id="product-tag" label="تگ / نشانه" :error="errors.tag"
+        hint="حروف و اعداد انگلیسی؛ مانند a7iv">
+        <template #default="{ controlId, describedBy }"><input :id="controlId" v-model.trim="form.tag"
+          type="text" maxlength="100" dir="ltr" placeholder="a7iv" class="app-input h-12 text-left"
+          :aria-describedby="describedBy" /></template>
+      </AppFormField>
       <AppFormField label="دسته‌بندی محصول">
         <CustomSelect v-model="selectedCategoryId" :options="categoryOptions" placeholder="بدون دسته‌بندی" trigger-class="app-input h-12" />
       </AppFormField>
@@ -46,9 +52,10 @@ const props = defineProps({
 const emit = defineEmits(['close', 'save']);
 const selectedCategoryId = ref('');
 const { form, errors, setValues, submit } = useFormState({
-  name: '', daily_price_toman: 0, price_change_reason: ''
+  name: '', tag: '', daily_price_toman: 0, price_change_reason: ''
 }, { validate: (values) => {
   if (!String(values.name || '').trim()) return { form: 'نام محصول را وارد کنید' };
+  if (values.tag && !/^[A-Za-z0-9 _-]+$/.test(values.tag.trim())) return { tag: 'تگ باید با حروف و اعداد انگلیسی نوشته شود' };
   if (!Number.isInteger(Number(values.daily_price_toman)) || Number(values.daily_price_toman) < 0) return { form: 'قیمت روزانه باید عدد صحیح صفر یا بیشتر باشد' };
   return { form: '' };
 } });
@@ -57,13 +64,13 @@ const priceChanged = computed(() => Number(form.daily_price_toman) !== Number(pr
 const categoryOptions = computed(() => [{ label: 'بدون دسته‌بندی', value: '' },
   ...props.categories.map((category) => ({ label: category.label || category.name, value: category.id }))]);
 function resetForm() {
-  setValues({ name: props.product?.name || '', daily_price_toman: props.product?.daily_price_toman ?? 0,
+  setValues({ name: props.product?.name || '', tag: props.product?.tag || '', daily_price_toman: props.product?.daily_price_toman ?? 0,
     price_change_reason: '' });
   selectedCategoryId.value = props.product?.category_id || '';
 }
 async function handleSubmit() {
   await submit(async (values) => {
-    emit('save', { name: values.name.trim(), daily_price_toman: Number(values.daily_price_toman),
+    emit('save', { name: values.name.trim(), tag: values.tag.trim(), daily_price_toman: Number(values.daily_price_toman),
       category_id: selectedCategoryId.value || null, price_change_reason: values.price_change_reason.trim() || null });
     return { success: true };
   });

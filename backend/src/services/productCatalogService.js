@@ -10,6 +10,14 @@ function normalizeNullableId(value) {
   return value === null || value === undefined || value === '' ? null : Number(value);
 }
 
+function normalizeProductTag(value) {
+  const tag = String(value || '').trim();
+  if (tag && !/^[A-Za-z0-9 _-]+$/.test(tag)) {
+    throw new ProductCatalogError('تگ محصول فقط می‌تواند شامل حروف و اعداد انگلیسی، فاصله، خط تیره و زیرخط باشد');
+  }
+  return tag || null;
+}
+
 function serializeProduct(product) {
   return {
     ...product,
@@ -50,7 +58,7 @@ function buildCategoryTree(categories) {
 
 function createProductCatalogService(db) {
   const productColumns = `
-    SELECT products.id, products.name, products.category_id,
+    SELECT products.id, products.name, products.tag, products.category_id,
            products.daily_price_toman, products.notes, products.is_active,
            products.created_at, products.updated_at,
            product_categories.name AS category_name
@@ -199,10 +207,11 @@ function createProductCatalogService(db) {
     if (categoryId) getCategory(categoryId);
     const result = db.prepare(`
       INSERT INTO products (
-        name, category_id, daily_price_toman, notes, is_active, updated_at
-      ) VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+        name, tag, category_id, daily_price_toman, notes, is_active, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
     `).run(
       String(payload.name).trim(),
+      normalizeProductTag(payload.tag),
       categoryId,
       Number(payload.daily_price_toman),
       payload.notes || null,
@@ -240,11 +249,12 @@ function createProductCatalogService(db) {
       : Number(payload.daily_price_toman);
     db.prepare(`
       UPDATE products
-      SET name = ?, category_id = ?, daily_price_toman = ?, notes = ?,
+      SET name = ?, tag = ?, category_id = ?, daily_price_toman = ?, notes = ?,
           is_active = ?, updated_at = CURRENT_TIMESTAMP
       WHERE id = ? AND deleted_at IS NULL
     `).run(
       payload.name === undefined ? current.name : String(payload.name).trim(),
+      payload.tag === undefined ? current.tag : normalizeProductTag(payload.tag),
       categoryId,
       nextPrice,
       payload.notes === undefined ? current.notes : (payload.notes || null),

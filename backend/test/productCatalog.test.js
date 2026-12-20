@@ -37,6 +37,7 @@ function createDatabase() {
     CREATE TABLE products (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
+      tag TEXT,
       category_id INTEGER,
       daily_price_toman INTEGER NOT NULL DEFAULT 0,
       notes TEXT,
@@ -116,6 +117,21 @@ test('products have a daily price but no inventory quantity and price changes ar
 
     service.updateProduct(product.id, { name: 'Sony Alpha 7 IV' }, 1);
     assert.equal(service.getPriceHistory(product.id).length, 2);
+  } finally {
+    db.close();
+  }
+});
+
+test('product tags are saved, edited, and limited to Latin letters and numbers', () => {
+  const db = createDatabase();
+  try {
+    const service = createProductCatalogService(db);
+    const product = service.createProduct({ name: 'دوربین آلفا ۷ مارک ۴', tag: 'a7iv', daily_price_toman: 100 }, 1);
+    assert.equal(product.tag, 'a7iv');
+    assert.equal(service.getCatalog().products[0].tag, 'a7iv');
+    assert.equal(service.updateProduct(product.id, { tag: 'A7 IV' }, 1).tag, 'A7 IV');
+    assert.throws(() => service.updateProduct(product.id, { tag: 'فارسی' }, 1), ProductCatalogError);
+    assert.equal(service.listProducts()[0].tag, 'A7 IV');
   } finally {
     db.close();
   }

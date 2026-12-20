@@ -87,7 +87,7 @@ const sections = computed(() => {
     .some((value) => String(value || '').toLowerCase().includes(normalizedQuery))).slice(0, 6).map((customer) => ({
       key: `customer-${customer.id}`, type: 'customer', label: customer.name, meta: 'باز کردن صفحه اختصاصی مشتری', badge: 'مشتری', id: customer.id
     }));
-  const products = (productCatalogStore.products || []).filter((product) => String(product.name || '').toLowerCase().includes(normalizedQuery) || String(product.category_name || '').toLowerCase().includes(normalizedQuery)).slice(0, 6).map((product) => ({
+  const products = (productCatalogStore.products || []).filter((product) => [product.name, product.tag, product.category_name].some((value) => String(value || '').toLowerCase().includes(normalizedQuery))).slice(0, 6).map((product) => ({
     key: `product-${product.id}`, type: 'product', label: product.name, meta: product.category_name || 'بدون دسته‌بندی', badge: 'محصول', to: '/products'
   }));
   return [{ title: 'صفحه‌ها', items: routes }, { title: 'لیست‌ها', items: lists }, { title: 'مشتری‌ها', items: customers }, { title: 'محصولات', items: products }].filter((section) => section.items.length);
