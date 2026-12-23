@@ -17,6 +17,7 @@ const deliveryListRoutes = require('./routes/deliveryListRoutes');
 const settingsRoutes = require('./routes/settingsRoutes');
 const reportRoutes = require('./routes/reportRoutes');
 const damagedAssetRoutes = require('./routes/damagedAssetRoutes');
+const { scheduleDailyBackup } = require('./services/entityBackupService');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -115,6 +116,7 @@ app.use((err, req, res, next) => {
 
 function startServer() {
   initDatabase();
+  scheduleDailyBackup();
 
   const server = app.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);
