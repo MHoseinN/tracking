@@ -297,7 +297,7 @@ const {
 });
 
 onMounted(async () => {
-  if (await loadLists()) notifyPendingInvoices();
+  if (await loadLists({ silent: draftStore.lists.length > 0 })) notifyPendingInvoices();
   stopRealtime = deliveryListService.subscribeToChanges(syncLists);
 });
 

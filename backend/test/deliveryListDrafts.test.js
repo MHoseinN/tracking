@@ -329,6 +329,40 @@ test('reuses an active item when a repeated autosave omits its generated id', ()
   }
 });
 
+test('registers a past delivery with a typed product and prices it on the invoice', () => {
+  const db = createDatabase();
+  try {
+    const lists = createDeliveryListDraftService(db);
+    const invoices = createDeliveryInvoiceService(db);
+    const draft = lists.createDraft(1);
+    const saved = lists.saveDraft(draft.id, {
+      version: draft.version,
+      customer_id: 1,
+      delivered_at: '2020-01-01T10:00:00+03:30',
+      expected_return_at: '2020-01-03T11:00:00+03:30',
+      items: [{ product_id: null, product_name_snapshot: 'محصول سفارشی', delivered_quantity: 2,
+        daily_price_toman: 0 }]
+    });
+    assert.equal(saved.items[0].product_id, null);
+    assert.equal(saved.items[0].product_name_snapshot, 'محصول سفارشی');
+    const finalized = lists.finalizeDraft(draft.id, saved.version, 1);
+    assert.equal(finalized.status, 'DELIVERED');
+    lists.recordReturn(draft.id, {
+      returned_at: '2020-01-03T11:00:00+03:30',
+      items: [{ delivery_list_item_id: saved.items[0].id, healthy_quantity: 2 }]
+    }, 1);
+    const preview = invoices.getPreview(draft.id);
+    assert.equal(preview.lines[0].description, 'محصول سفارشی');
+    assert.equal(preview.lines[0].unit_price_toman, 0);
+    const issued = invoices.issueInvoice(draft.id, {
+      lines: [{ ...preview.lines[0], unit_price_toman: 100000 }]
+    }, 1);
+    assert.equal(issued.final_amount_toman, 2 * preview.lines[0].charged_days * 100000);
+  } finally {
+    db.close();
+  }
+});
+
 test('archives a finalized list while preserving its invoices and audit history', () => {
   const db = createDatabase();
   try {

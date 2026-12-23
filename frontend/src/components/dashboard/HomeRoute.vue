@@ -130,12 +130,10 @@ import AppIconButton from '../ui/AppIconButton.vue';
 import AppStatusBadge from '../ui/AppStatusBadge.vue';
 import AppTablePanel from '../ui/AppTablePanel.vue';
 import { reportService } from '../../modules/reports/api/report.service';
-import { useInvoiceStore } from '../../stores/invoiceStore';
 import { getApiErrorMessage } from '../../utils/apiError';
 import { formatYear, toPersianDate } from '../../utils/dateConverter';
 
 const router = useRouter();
-const invoiceStore = useInvoiceStore();
 const loading = ref(true);
 const errorMessage = ref('');
 const selectedYear = ref(currentPersianYear());
@@ -167,9 +165,7 @@ const settlementStatusItems = computed(() => [
   { label: 'در انتظار', value: `${formatNumber(outstandingPercent.value)}٪`, percent: outstandingPercent.value, tone: 'danger' }
 ]);
 
-onMounted(async () => {
-  await Promise.all([loadDashboard(), invoiceStore.fetchCustomers().catch(() => undefined)]);
-});
+onMounted(loadDashboard);
 async function loadDashboard() {
   loading.value = true; errorMessage.value = '';
   try {

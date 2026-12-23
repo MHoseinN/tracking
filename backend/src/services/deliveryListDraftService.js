@@ -527,16 +527,17 @@ function createDeliveryListDraftService(db) {
                 FROM return_events
                WHERE return_events.delivery_list_id = delivery_lists.id
                  AND return_events.deleted_at IS NULL) AS last_returned_at
-             ,(SELECT COUNT(*) FROM return_event_items
-                JOIN return_events ON return_events.id = return_event_items.return_event_id
+             ,(SELECT COUNT(*) FROM delivery_list_items AS pending_item
+                CROSS JOIN return_event_items AS pending_return
+                  ON pending_return.delivery_list_item_id = pending_item.id
+                JOIN return_events ON return_events.id = pending_return.return_event_id
                   AND return_events.deleted_at IS NULL
-                JOIN delivery_list_items ON delivery_list_items.id = return_event_items.delivery_list_item_id
-                  AND delivery_list_items.deleted_at IS NULL
-               WHERE delivery_list_items.delivery_list_id = delivery_lists.id
-                 AND return_event_items.deleted_at IS NULL
-                 AND return_event_items.invoice_excluded_at IS NULL
+               WHERE pending_item.delivery_list_id = delivery_lists.id
+                 AND pending_item.deleted_at IS NULL
+                 AND pending_return.deleted_at IS NULL
+                 AND pending_return.invoice_excluded_at IS NULL
                  AND NOT EXISTS (SELECT 1 FROM invoice_lines
-                   WHERE invoice_lines.return_event_item_id = return_event_items.id
+                   WHERE invoice_lines.return_event_item_id = pending_return.id
                      AND invoice_lines.line_type = 'RENTAL'
                      AND invoice_lines.deleted_at IS NULL)) AS pending_invoice_item_count
       FROM delivery_lists
@@ -599,22 +600,23 @@ function createDeliveryListDraftService(db) {
       }
       if (itemId) itemIds.add(itemId);
       const productId = nullableId(item.product_id);
-      if (!productId) throw new DeliveryListDraftError('انتخاب محصول برای هر ردیف الزامی است');
-      if (productIds.has(productId)) {
+      const customName = nullableText(item.product_name_snapshot);
+      if (!productId && !customName) throw new DeliveryListDraftError('نام محصول برای هر ردیف الزامی است');
+      if (productId && productIds.has(productId)) {
         throw new DeliveryListDraftError('هر محصول فقط یک بار می‌تواند در لیست باشد');
       }
-      productIds.add(productId);
+      if (productId) productIds.add(productId);
 
-      const product = db.prepare(`
+      const product = productId ? db.prepare(`
         SELECT id, name, daily_price_toman
         FROM products
         WHERE id = ? AND deleted_at IS NULL
-      `).get(productId);
-      if (!product) throw new DeliveryListDraftError('یکی از محصولات پیدا نشد', 404);
+      `).get(productId) : null;
+      if (productId && !product) throw new DeliveryListDraftError('یکی از محصولات پیدا نشد', 404);
 
       const quantity = Number(item.delivered_quantity);
       const dailyPrice = item.daily_price_toman === null || item.daily_price_toman === undefined
-        ? Number(product.daily_price_toman)
+        ? Number(product?.daily_price_toman || 0)
         : Number(item.daily_price_toman);
       if (!Number.isInteger(quantity) || quantity < 1) {
         throw new DeliveryListDraftError('تعداد هر محصول باید حداقل یک باشد');
@@ -624,8 +626,8 @@ function createDeliveryListDraftService(db) {
       }
       return {
         itemId,
-        productId: product.id,
-        productName: product.name,
+        productId: product?.id || null,
+        productName: product?.name || customName,
         dailyPrice,
         quantity,
         remainingExpectedReturnAt: nullableText(item.remaining_expected_return_at),
@@ -685,10 +687,14 @@ function createDeliveryListDraftService(db) {
     if (String(draft.notes || '') !== String(notes || '')) changedFields.push('NOTES');
     const previousByProductId = new Map(previousItems.filter((item) => item.product_id)
       .map((item) => [Number(item.product_id), item]));
-    const nextByProductId = new Map(items.map((item) => [Number(item.productId), item]));
+    const nextByProductId = new Map(items.filter((item) => item.productId)
+      .map((item) => [Number(item.productId), item]));
+    const nextById = new Map(items.filter((item) => item.itemId)
+      .map((item) => [Number(item.itemId), item]));
     const itemChanges = [];
-    previousByProductId.forEach((previous, productId) => {
-      const next = nextByProductId.get(productId);
+    previousItems.forEach((previous) => {
+      const productId = Number(previous.product_id);
+      const next = nextById.get(Number(previous.id)) || (productId ? nextByProductId.get(productId) : null);
       const productName = previous.product_name_snapshot || next?.productName || 'محصول';
       if (!next) return itemChanges.push({ type: 'REMOVED', product_name: productName,
         quantity_before: previous.delivered_quantity, daily_price_before: previous.daily_price_toman });
@@ -700,6 +706,9 @@ function createDeliveryListDraftService(db) {
         type: 'PRICE', product_name: productName,
         before: Number(previous.daily_price_toman), after: Number(next.dailyPrice)
       });
+      if (String(previous.product_name_snapshot) !== String(next.productName)) itemChanges.push({
+        type: 'NAME', product_name: productName, before: previous.product_name_snapshot, after: next.productName
+      });
       if (String(previous.remaining_expected_return_at || '') !== String(next.remainingExpectedReturnAt || '')) itemChanges.push({
         type: 'REMAINING_RETURN_AT', product_name: productName,
         before: previous.remaining_expected_return_at, after: next.remainingExpectedReturnAt
@@ -709,7 +718,8 @@ function createDeliveryListDraftService(db) {
       });
     });
     items.forEach((item) => {
-      if (!previousByProductId.has(Number(item.productId))) itemChanges.push({
+      if (!(item.itemId && previousItems.some((previous) => Number(previous.id) === Number(item.itemId)))
+        && !(item.productId && previousByProductId.has(Number(item.productId)))) itemChanges.push({
         type: 'ADDED', product_name: item.productName,
         quantity_after: item.quantity, daily_price_after: item.dailyPrice
       });
@@ -754,7 +764,7 @@ function createDeliveryListDraftService(db) {
         WHERE delivery_list_id = ? AND deleted_at IS NULL
       `).all(id);
       const existingIds = new Set(existingItems.map((item) => Number(item.id)));
-      const existingIdByProductId = new Map(existingItems.map((item) => [
+      const existingIdByProductId = new Map(existingItems.filter((item) => item.product_id).map((item) => [
         Number(item.product_id),
         Number(item.id)
       ]));
@@ -777,7 +787,7 @@ function createDeliveryListDraftService(db) {
         // A newly-added row may be autosaved again before the client has received
         // its database id. Reuse the active row with the same product instead of
         // trying to insert it twice and violating the active-product unique index.
-        const existingItemId = item.itemId || existingIdByProductId.get(item.productId);
+        const existingItemId = item.itemId || (item.productId ? existingIdByProductId.get(item.productId) : null);
         if (existingItemId) {
           if (!existingIds.has(existingItemId)) {
             throw new DeliveryListDraftError('یکی از اقلام این لیست معتبر نیست', 409);
@@ -806,12 +816,8 @@ function createDeliveryListDraftService(db) {
 
       existingItems.forEach((item) => {
         if (retainedIds.has(Number(item.id))) return;
-        // Legacy accounts were migrated with a synthetic item whose product_id
-        // is NULL. The editor cannot include that placeholder in its payload,
-        // so omitting it must not be interpreted as a request to delete it.
-        // It remains replaceable when the client explicitly sends its id with
-        // a real product.
-        if (!item.product_id) return;
+        // Older clients omit migrated account items with no catalog product.
+        if (!item.product_id && Number(item.returned_quantity) > 0) return;
         if (Number(item.returned_quantity) > 0) {
           throw new DeliveryListDraftError('قلم دارای سابقه برگشت یا خسارت قابل حذف نیست');
         }
