@@ -72,6 +72,7 @@
           <label class="draft-field draft-field--row-one-date">
             <span class="draft-field__label">تاریخ تحویل</span>
             <JalaliDatePicker v-model="form.deliveryDate" input-class="draft-field__control" />
+            <small v-if="isDraft" class="text-slate-500">برای لیست‌های گذشته، تاریخ واقعی تحویل را انتخاب کنید.</small>
           </label>
           <label class="draft-field draft-field--row-one-time">
             <span class="draft-field__label">ساعت تحویل</span>
@@ -155,7 +156,7 @@
             </thead>
             <tbody>
               <tr v-for="(item, index) in displayItems" :key="item.localKey" class="draft-item-row"
-                :class="{ 'draft-item-row--empty': !item.product_id, 'unified-return-row--selected': !isDraft && returnEntryFor(item).returnQuantity > 0 }">
+                :class="{ 'draft-item-row--empty': !item.product_name_snapshot, 'unified-return-row--selected': !isDraft && returnEntryFor(item).returnQuantity > 0 }">
                 <td class="draft-row-number">{{ formatNumber(index + 1) }}</td>
                 <td class="draft-product-search-cell">
                   <div class="draft-product-search">
@@ -186,21 +187,26 @@
                         <span v-if="product.tag" dir="ltr">{{ product.tag }}</span>
                         <strong>{{ formatCurrency(product.daily_price_toman) }}</strong>
                       </button>
-                      <div v-if="!searchableProductsForRow(item).length" class="draft-product-results__empty">محصولی با
-                        این عبارت پیدا نشد.</div>
+                      <button v-if="rowSearchState[item.localKey].query.trim()" type="button"
+                        class="draft-product-result" @mousedown.prevent="selectCustomProductForRow(item)">
+                        <span class="draft-product-result__name">ثبت «{{ rowSearchState[item.localKey].query.trim() }}» به صورت محصول آزاد</span>
+                        <strong>قیمت در فاکتور</strong>
+                      </button>
+                      <div v-if="!searchableProductsForRow(item).length && !rowSearchState[item.localKey].query.trim()"
+                        class="draft-product-results__empty">نام محصول را تایپ کنید.</div>
                     </div>
                   </div>
                 </td>
                 <td class="quantity-cell">
                   <div class="draft-stepper draft-stepper--compact draft-stepper--delivered">
-                    <button type="button" :disabled="!item.product_id" @click="decrementQuantity(item)">−</button>
+                    <button type="button" :disabled="!item.product_name_snapshot" @click="decrementQuantity(item)">−</button>
                     <input v-model.number="item.delivered_quantity" type="number" :min="aggregateReturned(item) || 1"
-                      step="1" :disabled="!item.product_id" />
-                    <button type="button" :disabled="!item.product_id" @click="incrementQuantity(item)">+</button>
+                      step="1" :disabled="!item.product_name_snapshot" />
+                    <button type="button" :disabled="!item.product_name_snapshot" @click="incrementQuantity(item)">+</button>
                   </div>
                 </td>
                 <td class="quantity-cell">
-                  <span v-if="isDraft || !item.product_id" class="return-stat return-stat--returned">۰</span>
+                  <span v-if="isDraft || !item.product_name_snapshot" class="return-stat return-stat--returned">۰</span>
                   <div v-else class="draft-stepper draft-stepper--compact draft-stepper--returned">
                     <button type="button" :disabled="displayReturnedQuantity(item) <= aggregateReturned(item)"
                       @click="changeCumulativeReturned(item, -1)">−</button>
@@ -214,7 +220,7 @@
                     :class="remainingAfterReturn(item) ? 'return-stat--remaining' : 'return-stat--complete'">{{
                       formatNumber(isDraft ? item.delivered_quantity : remainingAfterReturn(item)) }}</strong></td>
                 <td><input v-model.trim="item.notes" class="draft-table-input" type="text" maxlength="1000"
-                    placeholder="اختیاری" :disabled="!item.product_id" /></td>
+                    placeholder="اختیاری" :disabled="!item.product_name_snapshot" /></td>
                 <td>
                   <label class="return-check"
                     :class="{ 'return-check--active': !isDraft && isFullReturnSelected(item), 'return-check--done': !isDraft && currentRemaining(item) === 0 }">
@@ -239,7 +245,7 @@
                     <button type="button" class="damage-action-button" :title="damageButtonTitle(item)"
                       aria-label="ثبت و پیگیری خسارت"
                       :class="{ 'damage-action-button--active': displayedDamageQuantity(item) > 0 }"
-                      :disabled="isDraft || !item.product_id || !canManageDamage(item)" @click="openDamageDialog(item)">
+                      :disabled="isDraft || !item.product_name_snapshot || !canManageDamage(item)" @click="openDamageDialog(item)">
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path
                           d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-8 8l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 8-8z" />
@@ -249,7 +255,7 @@
                     </button>
                     <button type="button" class="item-schedule-button" title="تاریخ تقریبی برگشت این محصول"
                       aria-label="ویرایش تاریخ تقریبی برگشت محصول"
-                      :disabled="isDraft || !item.product_id || currentRemaining(item) === 0"
+                      :disabled="isDraft || !item.product_name_snapshot || currentRemaining(item) === 0"
                       @click="openItemScheduleDialog(item)">
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path d="M8 2v4m8-4v4M3 10h18" />
@@ -574,7 +580,7 @@ const form = reactive({
   items: []
 });
 
-const activeItems = computed(() => form.items.filter((item) => Number(item.product_id) > 0));
+const activeItems = computed(() => form.items.filter((item) => item.product_name_snapshot.trim()));
 const displayItems = computed(() => form.items);
 const isDraft = computed(() => loadedStatus.value === 'DRAFT');
 
@@ -823,13 +829,13 @@ async function persistDraft() {
 }
 
 function syncPersistedItemIds(savedItems) {
-  const idByProductId = new Map(savedItems.map((item) => [
-    Number(item.product_id),
-    Number(item.id)
-  ]));
+  const unused = savedItems.filter((item) => !form.items.some((row) => Number(row.id) === Number(item.id)));
   form.items.forEach((item) => {
-    const persistedId = idByProductId.get(Number(item.product_id));
-    if (persistedId) item.id = persistedId;
+    if (item.id || !item.product_name_snapshot) return;
+    const index = unused.findIndex((saved) => item.product_id
+      ? Number(saved.product_id) === Number(item.product_id)
+      : !saved.product_id && saved.product_name_snapshot === item.product_name_snapshot);
+    if (index >= 0) item.id = unused.splice(index, 1)[0].id;
   });
 }
 
@@ -845,7 +851,8 @@ function buildPayload() {
     notes: form.notes || null,
     items: activeItems.value.map((item) => ({
       id: item.id || null,
-      product_id: Number(item.product_id),
+      product_id: item.product_id ? Number(item.product_id) : null,
+      product_name_snapshot: item.product_name_snapshot,
       daily_price_toman: Math.max(0, Math.round(Number(item.daily_price_toman) || 0)),
       delivered_quantity: Math.max(1, Math.round(Number(item.delivered_quantity) || 1)),
       remaining_expected_return_at: !isDraft.value && currentRemaining(item) > 0
@@ -1068,6 +1075,17 @@ function selectProductForRow(item, product) {
   rowSearchState[item.localKey].activeIndex = -1;
 }
 
+function selectCustomProductForRow(item) {
+  const name = rowSearchState[item.localKey].query.trim();
+  if (!name) return;
+  item.product_id = null;
+  item.product_name_snapshot = name;
+  item.daily_price_toman = 0;
+  item.delivered_quantity = Math.max(1, Number(item.delivered_quantity) || 1);
+  rowSearchState[item.localKey].open = false;
+  rowSearchState[item.localKey].activeIndex = -1;
+}
+
 function productOptionId(item, product) {
   return `product-option-${item.localKey}-${product.id}`;
 }
@@ -1107,6 +1125,7 @@ function selectHighlightedRowResult(item) {
   const state = rowSearchState[item.localKey];
   const selected = results[state.activeIndex] || results[0];
   if (selected) selectProductForRow(item, selected);
+  else if (state.query.trim()) selectCustomProductForRow(item);
 }
 
 function closeRowSearch(item) {
@@ -1287,7 +1306,7 @@ function useOverallItemSchedule() {
 
 function canDeleteItem(item) {
   if (aggregateReturned(item) > 0) return false;
-  return Boolean(item.product_id) || form.items.length > 5;
+  return Boolean(item.product_name_snapshot) || form.items.length > 5;
 }
 
 function deleteButtonTitle(item) {

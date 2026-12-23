@@ -175,7 +175,7 @@ import { usePaginatedList } from '../../composables/usePaginatedList';
 import { useDeliveryListStore } from '../../stores/deliveryListStore';
 import { invoiceWorkflowStatus } from '../../utils/invoiceWorkflowStatus';
 import { useInvoiceStore } from '../../stores/invoiceStore';
-import { toPersianDate } from '../../utils/dateConverter';
+import { toGregorianDate, toPersianDate } from '../../utils/dateConverter';
 import { normalizeNumericSearch } from '../../utils/numberSearch';
 import { STATUS_GROUPS } from '../../utils/statusStyles';
 
@@ -221,6 +221,8 @@ const sendStatusFilter = ref('all');
 const settlementStatusFilter = ref('all');
 const invoiceAmountFilter = ref('');
 const invoiceAmountQuery = computed(() => normalizeNumericSearch(invoiceAmountFilter.value));
+const deliveryDateGregorian = computed(() => deliveryDateFilter.value
+  ? toGregorianDate(deliveryDateFilter.value) : '');
 const deleting = ref(false);
 const draftToDelete = ref(null);
 const actionLoadingKey = ref('');
@@ -256,6 +258,7 @@ const settlementStatusOptions = statusOptions('settlement', 'همه تسویه�
 
 const filteredDrafts = computed(() => {
   const query = searchQuery.value.toLowerCase();
+  const selectedDeliveryDate = deliveryDateGregorian.value;
   return draftStore.lists.filter((draft) => {
     const matchesListStatus = listStatusFilter.value === 'all' || draft.status === listStatusFilter.value;
     const matchesInvoiceStatus = invoiceStatusFilter.value === 'all'
@@ -266,7 +269,8 @@ const filteredDrafts = computed(() => {
       draft.status !== 'DRAFT'
       && normalizeNumericSearch(draft.payable_total_toman).includes(invoiceAmountQuery.value)
     );
-    const matchesDeliveryDate = !deliveryDateFilter.value || formatDate(draft.delivered_at) === deliveryDateFilter.value;
+    const matchesDeliveryDate = !selectedDeliveryDate
+      || String(draft.delivered_at || '').slice(0, 10) === selectedDeliveryDate;
     const matchesQuery = !query
       || String(draft.customer_name || '').toLowerCase().includes(query)
       || String(draft.created_by_name || '').toLowerCase().includes(query)
@@ -297,7 +301,7 @@ const {
 });
 
 onMounted(async () => {
-  if (await loadLists()) notifyPendingInvoices();
+  if (await loadLists({ silent: draftStore.lists.length > 0 })) notifyPendingInvoices();
   stopRealtime = deliveryListService.subscribeToChanges(syncLists);
 });
 

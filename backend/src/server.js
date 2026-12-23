@@ -17,6 +17,7 @@ const deliveryListRoutes = require('./routes/deliveryListRoutes');
 const settingsRoutes = require('./routes/settingsRoutes');
 const reportRoutes = require('./routes/reportRoutes');
 const damagedAssetRoutes = require('./routes/damagedAssetRoutes');
+const { scheduleDailyBackup } = require('./services/entityBackupService');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -87,7 +88,15 @@ app.get('/api/health', (req, res) => {
 // Serve the built Vue app from the same origin as the API on the Surface.
 const frontendDist = path.resolve(__dirname, '../../frontend/dist');
 if (fs.existsSync(path.join(frontendDist, 'index.html'))) {
-  app.use(express.static(frontendDist));
+  app.use(express.static(frontendDist, {
+    setHeaders(res, filePath) {
+      if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      } else if (path.basename(filePath) === 'index.html') {
+        res.setHeader('Cache-Control', 'no-cache');
+      }
+    }
+  }));
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api/')) return next();
     return res.sendFile(path.join(frontendDist, 'index.html'));
@@ -107,6 +116,7 @@ app.use((err, req, res, next) => {
 
 function startServer() {
   initDatabase();
+  scheduleDailyBackup();
 
   const server = app.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);

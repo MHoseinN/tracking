@@ -5,7 +5,7 @@
       <p class="text-xs font-semibold text-slate-700">{{ authStore.user?.display_name || authStore.user?.username }}</p>
       <p class="text-[11px] text-slate-400">{{ authStore.user?.role === 'MANAGER' ? 'مدیر' : 'ادمین' }}</p>
     </button>
-    <AppIconButton class="hidden sm:inline-flex" label="گرفتن بکاپ" variant="warning" :loading="backupLoading"
+    <AppIconButton v-if="authStore.user?.role === 'MANAGER'" class="hidden sm:inline-flex" label="گرفتن بکاپ" variant="warning" :loading="backupLoading"
       @click="handleManualBackup">
       <svg fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="size-5">
         <path stroke-linecap="round" stroke-linejoin="round"
