@@ -3,6 +3,7 @@ const path = require('path');
 const Database = require('better-sqlite3');
 const db = require('../db/database');
 const { getBackupDir } = require('../db/paths');
+const { runMigrations } = require('../db/migrations');
 
 const GROUPS = {
   products: { label: 'محصولات', tables: ['product_categories', 'products', 'product_price_history', 'product_price_versions', 'product_price_version_items'] },
@@ -16,6 +17,7 @@ const GROUPS = {
 };
 const FULL = 'full';
 const BACKUP_TIME_ZONE = process.env.BACKUP_TIME_ZONE || 'Asia/Tehran';
+const BACKUP_FILE_NAME = /^(?:\d{8}-\d{2}-\d{2}(?:-\d+)?-)?(?:full\.db|(?:full|products|customers|lists|invoices|damages|repairers|admins|manager)\.json)$/;
 let timer;
 let busy = false;
 
@@ -25,6 +27,14 @@ function dateKey(date = new Date()) {
     timeZone: BACKUP_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit'
   }).formatToParts(date).map(part => [part.type, part.value]));
   return `${parts.year}-${parts.month}-${parts.day}`;
+}
+function persianBackupStamp(date = new Date()) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-u-ca-persian', {
+    timeZone: BACKUP_TIME_ZONE,
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+  }).formatToParts(date).map(part => [part.type, part.value]));
+  return `${parts.year}${parts.month}${parts.day}-${parts.hour}-${parts.minute}`;
 }
 function stamp() { return new Date().toISOString().replace(/[:.]/g, '-'); }
 function dirForDay(day = dateKey()) { return path.join(getBackupDir(), 'daily', day); }
@@ -36,6 +46,12 @@ function primaryKeys(database, table) {
     .filter(column => column.pk > 0)
     .sort((left, right) => left.pk - right.pk)
     .map(column => column.name);
+}
+function mergeKeys(database, table) {
+  const keys = primaryKeys(database, table);
+  if (keys.length) return keys;
+  const columns = database.prepare(`PRAGMA table_info(${quote(table)})`).all();
+  return table.startsWith('legacy_archive_') && columns.some(column => column.name === 'id') ? ['id'] : [];
 }
 function rowsFor(database, table, group) {
   if (table === 'users' && GROUPS[group]?.role) {
@@ -61,19 +77,27 @@ function writeJson(file, document) {
 async function createDailyBackup(reason = 'scheduled') {
   if (busy) throw new Error('عملیات پشتیبان‌گیری یا بازیابی دیگری در حال انجام است.');
   busy = true;
-  const directory = dirForDay();
+  const now = new Date();
+  const day = dateKey(now);
+  const directory = dirForDay(day);
   fs.mkdirSync(directory, { recursive: true });
-  const snapshot = path.join(directory, 'full.db');
+  const baseName = persianBackupStamp(now);
+  let name = baseName;
+  for (let sequence = 2; fs.existsSync(path.join(directory, `${name}-full.db`)); sequence += 1) {
+    name = `${baseName}-${sequence}`;
+  }
+  const fileName = `${name}-full.db`;
+  const snapshot = path.join(directory, fileName);
   try {
     await db.backup(snapshot);
     const source = new Database(snapshot, { readonly: true });
     try {
       for (const group of [FULL, ...Object.keys(GROUPS)]) {
-        writeJson(path.join(directory, `${group}.json`), makeDocument(source, group));
+        writeJson(path.join(directory, `${name}-${group}.json`), makeDocument(source, group));
       }
     } finally { source.close(); }
-    console.log(`[backup] ${reason}: ${directory}`);
-    return { day: dateKey(), directory };
+    console.log(`[backup] ${reason}: ${snapshot}`);
+    return { day, directory, fileName };
   } finally { busy = false; }
 }
 function listDailyBackups() {
@@ -81,11 +105,11 @@ function listDailyBackups() {
   if (!fs.existsSync(root)) return [];
   return fs.readdirSync(root, { withFileTypes: true })
     .filter(entry => entry.isDirectory() && /^\d{4}-\d{2}-\d{2}$/.test(entry.name))
-    .map(entry => ({ day: entry.name, files: fs.readdirSync(path.join(root, entry.name)).filter(name => /^(full\.db|(?:full|products|customers|lists|invoices|damages|repairers|admins|manager)\.json)$/.test(name)) }))
+    .map(entry => ({ day: entry.name, files: fs.readdirSync(path.join(root, entry.name)).filter(name => BACKUP_FILE_NAME.test(name)) }))
     .sort((a, b) => b.day.localeCompare(a.day));
 }
 function backupFile(day, name) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !/^(full\.db|(?:full|products|customers|lists|invoices|damages|repairers|admins|manager)\.json)$/.test(name)) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !BACKUP_FILE_NAME.test(name)) return null;
   const file = path.join(dirForDay(day), name);
   return fs.existsSync(file) ? file : null;
 }
@@ -99,17 +123,32 @@ function validateDocument(document) {
   for (const [table, rows] of Object.entries(document.tables)) {
     if (!Array.isArray(rows)) throw new Error(`داده جدول ${table} معتبر نیست.`);
     const columns = db.prepare(`PRAGMA table_info(${quote(table)})`).all().map(column => column.name);
-    const keys = primaryKeys(db, table);
+    const keys = mergeKeys(db, table);
     if (!keys.length) throw new Error(`جدول ${table} کلید اصلی ندارد.`);
     for (const row of rows) {
       if (!row || typeof row !== 'object' || Array.isArray(row) || keys.some(key => row[key] == null) || (keys.includes('id') && (!Number.isInteger(row.id) || row.id < 1)) || Object.keys(row).some(column => !columns.includes(column))) throw new Error(`سطر نامعتبر در جدول ${table}.`);
       if (table === 'users' && GROUPS[group]?.role && row.role !== GROUPS[group].role) throw new Error('نقش کاربر با نوع فایل پشتیبان مطابقت ندارد.');
     }
   }
+  if (document.tables.invoices) {
+    const numbers = new Set();
+    for (const row of document.tables.invoices) {
+      if (row.invoice_number == null) continue;
+      if (numbers.has(row.invoice_number)) throw new Error(`شماره فاکتور ${row.invoice_number} در فایل پشتیبان تکراری است.`);
+      numbers.add(row.invoice_number);
+    }
+  }
   return group;
 }
 async function importDocument(document) {
   const group = validateDocument(document);
+  if (group === FULL) {
+    const expected = tablesIn(db).sort();
+    if (JSON.stringify(Object.keys(document.tables).sort()) !== JSON.stringify(expected)) {
+      throw new Error('فایل JSON کامل باید شامل همه جدول‌های نسخه فعلی سیستم باشد.');
+    }
+    return replaceAllRows(expected, table => document.tables[table]);
+  }
   if (busy) throw new Error('عملیات پشتیبان‌گیری یا بازیابی دیگری در حال انجام است.');
   busy = true;
   const safetyDir = path.join(getBackupDir(), 'before-import');
@@ -123,12 +162,23 @@ async function importDocument(document) {
       db.pragma('defer_foreign_keys = ON');
       for (const [table, rows] of Object.entries(document.tables)) {
         counts[table] = rows.length;
-        const keys = primaryKeys(db, table);
+        const keys = mergeKeys(db, table);
+        const keylessArchive = !primaryKeys(db, table).length;
         for (const row of rows) {
           const columns = Object.keys(row);
           const updates = columns.filter(column => !keys.includes(column)).map(column => `${quote(column)} = excluded.${quote(column)}`);
-          const sql = `INSERT INTO ${quote(table)} (${columns.map(quote).join(', ')}) VALUES (${columns.map(() => '?').join(', ')}) ON CONFLICT(${keys.map(quote).join(', ')}) DO ${updates.length ? `UPDATE SET ${updates.join(', ')}` : 'NOTHING'}`;
-          db.prepare(sql).run(...columns.map(column => row[column]));
+          if (keylessArchive) {
+            const matches = db.prepare(`SELECT rowid FROM ${quote(table)} WHERE id = ? LIMIT 2`).all(row.id);
+            if (matches.length > 1) throw new Error(`شناسه ${row.id} در جدول ${table} تکراری است.`);
+            if (matches.length) {
+              if (updates.length) db.prepare(`UPDATE ${quote(table)} SET ${columns.filter(column => !keys.includes(column)).map(column => `${quote(column)} = ?`).join(', ')} WHERE rowid = ?`).run(...columns.filter(column => !keys.includes(column)).map(column => row[column]), matches[0].rowid);
+            } else {
+              db.prepare(`INSERT INTO ${quote(table)} (${columns.map(quote).join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`).run(...columns.map(column => row[column]));
+            }
+          } else {
+            const sql = `INSERT INTO ${quote(table)} (${columns.map(quote).join(', ')}) VALUES (${columns.map(() => '?').join(', ')}) ON CONFLICT(${keys.map(quote).join(', ')}) DO ${updates.length ? `UPDATE SET ${updates.join(', ')}` : 'NOTHING'}`;
+            db.prepare(sql).run(...columns.map(column => row[column]));
+          }
         }
       }
       const failures = db.pragma('foreign_key_check');
@@ -136,6 +186,73 @@ async function importDocument(document) {
     })();
     return { group, counts, safetyPath };
   } finally { busy = false; }
+}
+async function replaceAllRows(tables, rowsForTable) {
+  if (busy) throw new Error('عملیات پشتیبان‌گیری یا بازیابی دیگری در حال انجام است.');
+  busy = true;
+  const safetyDir = path.join(getBackupDir(), 'before-import');
+  fs.mkdirSync(safetyDir, { recursive: true });
+  const safetyPath = path.join(safetyDir, `${stamp()}.db`);
+  try {
+    await db.backup(safetyPath);
+    const counts = {};
+    const foreignKeysEnabled = db.pragma('foreign_keys', { simple: true }) === 1;
+    db.pragma('foreign_keys = OFF');
+    try {
+      db.transaction(() => {
+        const triggers = db.prepare("SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND sql IS NOT NULL").all();
+        for (const trigger of triggers) db.exec(`DROP TRIGGER ${quote(trigger.name)}`);
+        for (const table of tables) db.prepare(`DELETE FROM ${quote(table)}`).run();
+        for (const table of tables) {
+          counts[table] = 0;
+          const statements = new Map();
+          for (const row of rowsForTable(table)) {
+            const columns = Object.keys(row);
+            const signature = columns.join('\0');
+            if (!statements.has(signature)) {
+              statements.set(signature, db.prepare(`INSERT INTO ${quote(table)} (${columns.map(quote).join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`));
+            }
+            statements.get(signature).run(...columns.map(column => row[column]));
+            counts[table] += 1;
+          }
+        }
+        if (db.pragma('foreign_key_check').length) throw new Error('ارتباط داده‌ها پس از بازیابی معتبر نیست.');
+        for (const trigger of triggers) db.exec(trigger.sql);
+      })();
+    } finally {
+      if (foreignKeysEnabled) db.pragma('foreign_keys = ON');
+    }
+    return { group: FULL, counts, safetyPath };
+  } finally { busy = false; }
+}
+async function replaceDatabase(source) {
+  if (busy) throw new Error('عملیات پشتیبان‌گیری یا بازیابی دیگری در حال انجام است.');
+  const migrationIds = database => database.prepare('SELECT id FROM schema_migrations ORDER BY id').all().map(row => row.id);
+  const targetMigrations = migrationIds(db);
+  const sourceMigrations = migrationIds(source);
+  if (JSON.stringify(sourceMigrations) !== JSON.stringify(targetMigrations)) {
+    if (sourceMigrations.some(id => !targetMigrations.includes(id))) {
+      throw new Error('نسخه دیتابیس فایل بکاپ از نسخه فعلی سیستم جدیدتر یا ناسازگار است.');
+    }
+    runMigrations(source);
+  }
+  const sourceTables = tablesIn(source).concat('schema_migrations').sort();
+  const targetTables = tablesIn(db).concat('schema_migrations').sort();
+  if (JSON.stringify(sourceTables) !== JSON.stringify(targetTables)) {
+    throw new Error('ساختار جدول‌های فایل بکاپ با نسخه فعلی سیستم سازگار نیست.');
+  }
+  for (const table of sourceTables) {
+    const schema = database => database.prepare(`PRAGMA table_info(${quote(table)})`).all()
+      .map(column => [column.name, column.type, column.notnull, column.pk]);
+    if (JSON.stringify(schema(source)) !== JSON.stringify(schema(db))) {
+      throw new Error(`ساختار جدول ${table} با نسخه فعلی سیستم سازگار نیست.`);
+    }
+  }
+  if (JSON.stringify(migrationIds(source)) !== JSON.stringify(migrationIds(db))) {
+    throw new Error('نسخه دیتابیس فایل بکاپ با نسخه فعلی سیستم سازگار نیست.');
+  }
+  if (source.pragma('foreign_key_check').length) throw new Error('ارتباط داده‌های فایل بکاپ معتبر نیست.');
+  return replaceAllRows(sourceTables, table => source.prepare(`SELECT * FROM ${quote(table)}`).iterate());
 }
 async function importBackupBuffer(buffer) {
   if (buffer.subarray(0, 16).toString('ascii') !== 'SQLite format 3\0') {
@@ -146,10 +263,10 @@ async function importBackupBuffer(buffer) {
   const uploaded = path.join(uploadDir, `${stamp()}.db`);
   try {
     fs.writeFileSync(uploaded, buffer);
-    const source = new Database(uploaded, { readonly: true, fileMustExist: true });
+    const source = new Database(uploaded, { fileMustExist: true });
     try {
       if (source.pragma('integrity_check', { simple: true }) !== 'ok') throw new Error('فایل دیتابیس سالم نیست.');
-      return await importDocument(makeDocument(source, FULL));
+      return await replaceDatabase(source);
     } finally { source.close(); }
   } finally { if (fs.existsSync(uploaded)) fs.unlinkSync(uploaded); }
 }

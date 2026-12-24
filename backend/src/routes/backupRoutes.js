@@ -19,7 +19,7 @@ router.post('/manual', async (req, res) => {
     const result = await createDailyBackup('manual-ui');
     res.status(201).json({
       message: 'Backup created successfully',
-      fileName: 'full.db',
+      fileName: result.fileName,
       day: result.day,
       backupPath: result.directory
     });
