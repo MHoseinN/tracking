@@ -2,24 +2,22 @@
   <div>
     <AppRouteHeader>
       <button v-if="list?.status === 'DRAFT'" type="button"
-        class="app-button-primary w-full bg-emerald-600 hover:bg-emerald-700"
+        class="detail-action detail-action--primary"
         @click="requestFinalizeDelivery">ثبت نهایی تحویل</button>
-      <button v-if="list && list.status !== 'DRAFT' && (!list.invoices?.length || list.proforma)" type="button" class="app-button-secondary w-full border-violet-300 text-violet-700"
-        :disabled="loadingProforma" @click="openProforma">
-        {{ loadingProforma ? 'در حال آماده‌سازی...' : (list.proforma ? 'مشاهده پیش‌فاکتور' : 'ساخت پیش‌فاکتور') }}
-      </button>
-      <button v-if="canRecordReturn" type="button" class="app-button-primary w-full bg-emerald-600 hover:bg-emerald-700"
-        @click="requestReturnEntry">ثبت برگشت اقلام</button>
-      <button v-if="canIssueInvoice" type="button" class="app-button-primary w-full"
-        :disabled="loadingInvoicePreview" @click="openInvoiceModal">{{ loadingInvoicePreview ? 'در حال آماده‌سازی...' : 'بررسی و صدور فاکتور' }}</button>
-      <button v-if="historyEntries.length" type="button" class="app-button-secondary w-full"
-        @click="showHistoryModal = true">تاریخچه لیست</button>
-      <button type="button" class="app-button-primary w-full bg-amber-600 hover:bg-amber-700"
+      <button v-if="canIssueInvoice" type="button" class="detail-action detail-action--primary"
+        :disabled="loadingInvoicePreview" @click="openInvoiceModal">{{ loadingInvoicePreview ? 'در حال آماده‌سازی...' : 'ثبت فاکتور' }}</button>
+      <button type="button" class="detail-action detail-action--payment"
         :disabled="loadingSettlement" @click="openSettlement">
-        {{ loadingSettlement ? 'در حال دریافت...' : 'پرداخت و تسویه' }}
+        {{ loadingSettlement ? 'در حال دریافت...' : 'پرداخت' }}
       </button>
-      <button v-if="list?.invoices?.length" type="button" class="app-button-secondary w-full" @click="scrollToInvoices">فاکتورها</button>
-      <button type="button" class="app-button-secondary w-full" @click="router.push('/lists')">بازگشت</button>
+      <button v-if="list?.invoices?.length" type="button" class="detail-action detail-action--quiet" @click="scrollToInvoices">فاکتورها</button>
+      <button v-if="historyEntries.length" type="button" class="detail-action detail-action--quiet"
+        @click="showHistoryModal = true">تاریخچه</button>
+      <button v-if="list && list.status !== 'DRAFT' && (!list.invoices?.length || list.proforma)" type="button" class="detail-action detail-action--quiet"
+        :disabled="loadingProforma" @click="openProforma">
+        {{ loadingProforma ? 'در حال آماده‌سازی...' : (list.proforma ? 'پیش‌فاکتور' : 'ساخت پیش‌فاکتور') }}
+      </button>
+      <button type="button" class="detail-action detail-action--back" @click="router.push('/lists')">بازگشت</button>
     </AppRouteHeader>
 
     <AppContentState v-if="loading" loading message="در حال دریافت جزئیات لیست..." />
@@ -33,29 +31,31 @@
         @finalized="handleEmbeddedListSaved"
       />
 
-      <section class="app-panel flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 text-xs font-semibold text-slate-500" aria-label="مسئولان تحویل و دریافت لیست">
-        <span>تحویل‌دهنده: <strong class="text-slate-800">{{ list.delivered_by_name || 'هنوز تحویل ثبت نشده' }}</strong></span>
-        <span>دریافت‌کننده: <strong class="text-slate-800">{{ returnReceiverNames }}</strong></span>
-      </section>
-
       <section v-if="list.invoices?.length" ref="invoiceSectionRef" class="app-panel scroll-mt-6 overflow-hidden">
-        <div class="border-b border-slate-300 p-5"><h3 class="text-base font-black text-slate-800">فاکتورهای صادرشده این لیست</h3></div>
-        <div class="p-5">
-          <table class="w-full table-fixed border-collapse border border-slate-300">
-            <thead class="bg-slate-100"><tr><th v-for="heading in ['شماره فاکتور','نوع','تاریخ صدور','مبلغ نهایی','وضعیت ارسال','عملیات']" :key="heading" class="border border-slate-300 px-3 py-3 text-right text-xs">{{ heading }}</th></tr></thead>
+        <div class="invoice-panel-heading"><div><h3>فاکتورهای ثبت‌شده لیست</h3></div><span class="invoice-count">{{ formatNumber(list.invoices.length) }} فاکتور</span></div>
+        <div class="invoice-table-wrap">
+          <table class="invoice-table">
+            <thead><tr><th v-for="heading in ['شماره فاکتور','شماره رزرو','فاکتور','تاریخ ثبت','مبلغ نهایی','فاکتور  ','ارسال به مشتری','عملیات']" :key="heading">{{ heading }}</th></tr></thead>
             <tbody><tr v-for="invoice in list.invoices" :key="invoice.id">
-              <td class="border border-slate-300 px-3 py-3 font-bold text-indigo-700">{{ invoice.invoice_number }}</td>
-              <td class="border border-slate-300 px-3 py-3">{{ invoice.invoice_type === 'PRIMARY' ? 'اصلی' : 'تکمیلی' }}</td>
-              <td class="border border-slate-300 px-3 py-3">{{ formatDateTime(invoice.issued_at) }}</td>
-              <td class="border border-slate-300 px-3 py-3 font-black">{{ formatCurrency(invoice.final_amount_toman) }}</td>
-              <td class="border border-slate-300 px-3 py-3">
-                <button type="button" class="app-badge cursor-pointer"
+              <td><strong class="invoice-number">{{ invoice.invoice_number }}</strong></td>
+              <td><span class="invoice-reservation-number">{{ list.list_number || '—' }}</span></td>
+              <td><span class="invoice-type">{{ invoice.invoice_type === 'PRIMARY' ? 'اصلی' : 'پیوست' }}</span></td>
+              <td class="invoice-date">{{ formatDateTime(invoice.issued_at) }}</td>
+              <td><strong class="invoice-amount">{{ formatCurrency(invoice.final_amount_toman) }}</strong></td>
+              <td><span class="invoice-issue-status" :class="invoice.eitaa_issued_at ? 'invoice-issue-status--done' : 'invoice-issue-status--pending'"><span class="invoice-status-dot"></span>{{ invoice.eitaa_issued_at ? 'صادرشده' : 'در انتظار صدور' }}</span></td>
+              <td>
+                <button type="button" class="invoice-send-status"
                   :class="invoiceSendStatusMeta(invoice.send_status).className"
                   :disabled="loadingSendInvoiceId === invoice.id" @click="openInvoiceSend(invoice)">
                   {{ loadingSendInvoiceId === invoice.id ? 'در حال دریافت...' : invoiceSendStatusMeta(invoice.send_status).label }}
                 </button>
               </td>
-              <td class="border border-slate-300 px-3 py-3"><button type="button" class="app-button-secondary whitespace-nowrap px-3 py-2 text-xs" :disabled="openingInvoiceId === invoice.id" @click="openIssuedInvoice(invoice)">{{ openingInvoiceId === invoice.id ? 'در حال آماده‌سازی...' : 'مشاهده و ویرایش' }}</button></td>
+              <td>
+                <div class="invoice-row-actions">
+                  <button type="button" class="invoice-icon-button" :disabled="openingInvoiceId === invoice.id" title="مشاهده و ویرایش" :aria-label="`مشاهده و ویرایش فاکتور ${invoice.invoice_number}`" @click="openIssuedInvoice(invoice)"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+                  <button type="button" class="invoice-icon-button invoice-icon-button--delete" title="حذف فاکتور" :aria-label="`حذف فاکتور ${invoice.invoice_number}`" @click="invoiceToDelete = invoice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></svg></button>
+                </div>
+              </td>
             </tr></tbody>
           </table>
         </div>
@@ -111,6 +111,10 @@
       :message="`فاکتور ${invoiceToResetSend?.invoice_number || ''} دوباره به وضعیت «ارسال‌نشده» برگردد؟ این عملیات در تاریخچه ثبت می‌شود.`"
       :loading="updatingSendStatus" confirm-text="بله، ارسال‌نشده شود" loading-text="در حال ثبت..."
       @confirm="confirmResetInvoiceSend" @cancel="invoiceToResetSend = null" />
+    <ConfirmModal :is-open="Boolean(invoiceToDelete)" title="حذف فاکتور"
+      :message="`فاکتور ${invoiceToDelete?.invoice_number || ''} حذف شود؟ اگر ارسال شده، پس از اصلاح باید نسخه جدید را دوباره در ایتا بفرستید. این کار در تاریخچه ثبت می‌شود.`"
+      :loading="deletingInvoice" confirm-text="بله، حذف شود" loading-text="در حال حذف..."
+      @confirm="confirmDeleteInvoice" @cancel="invoiceToDelete = null" />
   </div>
 </template>
 
@@ -165,27 +169,19 @@ const sendInvoice = ref(null);
 const loadingSendInvoiceId = ref(null);
 const updatingSendStatus = ref(false);
 const invoiceToResetSend = ref(null);
+const invoiceToDelete = ref(null);
+const deletingInvoice = ref(false);
 const showProformaModal = ref(false);
 const loadingProforma = ref(false);
 const downloadingProforma = ref(false);
 const proformaPdfBlob = ref(null);
 const proformaPdfUrl = ref('');
 
-const canRecordReturn = computed(() => (
-  ['DELIVERED', 'REMAINING', 'NEEDS_FOLLOW_UP'].includes(list.value?.status)
-  && (list.value?.items || []).some((item) => Number(item.remaining_quantity) > 0)
-));
 const returnRows = computed(() => (list.value?.return_events || []).flatMap((event) => (
   event.items.map((item) => ({ ...item, returned_at: event.returned_at, received_by_name: event.received_by_name }))
 )));
 const pendingInvoiceCount = computed(() => returnRows.value.filter((item) =>
   !item.rental_invoice_id && !item.invoice_excluded_at).length);
-const returnReceiverNames = computed(() => {
-  const names = (list.value?.return_events || [])
-    .map((event) => event.received_by_name)
-    .filter(Boolean);
-  return [...new Set(names)].join('، ') || 'هنوز برگشتی ثبت نشده';
-});
 const canIssueInvoice = computed(() => pendingInvoiceCount.value > 0);
 const historyEntries = computed(() => (list.value?.activity_history || [])
   .filter((entry) => historyChanges(entry).length > 0));
@@ -207,10 +203,6 @@ function handleEmbeddedListSaved(updatedList) {
 
 function requestFinalizeDelivery() {
   editorRef.value?.openFinalizeConfirm();
-}
-
-function requestReturnEntry() {
-  editorRef.value?.openReturnEntry();
 }
 
 async function editHistoryReturn(eventId) {
@@ -288,7 +280,7 @@ async function handleIssueInvoice(payload) {
   if (!result.success) return toast.error(result.message);
   list.value = result.data.list;
   showInvoiceModal.value = false;
-  toast.success(`فاکتور ${result.data.invoice.invoice_number} صادر شد`);
+  toast.success(`فاکتور ${result.data.invoice.invoice_number} ساخته شد؛ پس از ارسال، صدور آن ثبت می‌شود`);
   await openInvoiceSend(result.data.invoice);
 }
 
@@ -365,11 +357,24 @@ async function handleUpdateIssuedInvoice(payload, downloadAfter) {
   if (!result.success) return toast.error(result.message);
   list.value = result.data.list;
   selectedInvoice.value = result.data.invoice;
+  await editorRef.value?.refreshAfterInvoiceChange(result.data.list);
   const previewResult = await listStore.getInvoicePreview(list.value.id);
   invoicePreview.value = previewResult.success ? previewResult.data : null;
   toast.success('تغییرات فاکتور ذخیره شد');
   const refreshed = await refreshInvoicePdf();
   if (downloadAfter && refreshed) await downloadPreparedInvoice();
+}
+
+async function confirmDeleteInvoice() {
+  if (!invoiceToDelete.value || deletingInvoice.value) return;
+  deletingInvoice.value = true;
+  const result = await listStore.deleteInvoice(list.value.id, invoiceToDelete.value.id);
+  deletingInvoice.value = false;
+  if (!result.success) return toast.error(result.message);
+  list.value = result.data.list;
+  invoiceToDelete.value = null;
+  await editorRef.value?.refreshAfterInvoiceChange(result.data.list);
+  toast.success('فاکتور حذف شد');
 }
 
 async function openInvoiceSend(invoice) {
@@ -396,7 +401,7 @@ async function handleInvoiceSend(payload) {
 function handleEitaaUpdated(result) {
   list.value = result.list;
   sendInvoice.value = result.invoice;
-  toast.success(result.invoice.send_status === 'SENT' ? 'ارسال فاکتور تأیید شد' : 'نتیجه ارسال ثبت شد');
+  toast.success(result.invoice.eitaa_issued_at ? 'صدور فاکتور در ایتا تأیید شد' : 'نتیجه ارسال به ایتا ثبت شد');
 }
 
 async function confirmResetInvoiceSend() {
@@ -491,7 +496,9 @@ function historyActionLabel(action) {
     UPDATE_DELIVERY_LIST: 'ویرایش اطلاعات لیست',
     RECORD_RETURN: 'ثبت دریافت اقلام',
     UPDATE_RETURN_EVENT: 'اصلاح برگشت و وضعیت سلامت',
-    ISSUE_INVOICE: 'صدور فاکتور',
+    ISSUE_INVOICE: 'ثبت فاکتور',
+    CONFIRM_EITAA_ISSUE: 'تأیید صدور در ایتا',
+    DELETE_INVOICE: 'حذف فاکتور',
     UPDATE_INVOICE: 'ویرایش فاکتور',
     RECALCULATE_NIGHT_BEFORE: 'اصلاح مبلغ فاکتور',
     MARK_INVOICE_SENT: 'تأیید ارسال فاکتور',
@@ -514,8 +521,10 @@ function historyChanges(entry) {
   const invoiceName = entry.invoice_number || after.invoice_number || '—';
   if (entry.action === 'CREATE_DELIVERY_LIST') return ['پیش‌نویس لیست ایجاد شد.'];
   if (entry.action === 'ISSUE_INVOICE') return [
-    `فاکتور ${invoiceName} صادر شد؛ مبلغ ${formatCurrency(after.final_amount_toman)}${after.issued_at ? `؛ تاریخ صدور: ${formatAuditDateTime(after.issued_at)}` : ''}.`
+    `فاکتور ${invoiceName} ثبت شد؛ مبلغ ${formatCurrency(after.final_amount_toman)}${after.issued_at ? `؛ تاریخ ثبت: ${formatAuditDateTime(after.issued_at)}` : ''}.`
   ];
+  if (entry.action === 'CONFIRM_EITAA_ISSUE') return [`صدور فاکتور ${invoiceName} در ایتا به روش ${after.method === 'MANUAL' ? 'دستی' : 'API'} تأیید شد.`];
+  if (entry.action === 'DELETE_INVOICE') return [`فاکتور ${invoiceName} حذف شد.`];
   if (entry.action === 'UPDATE_INVOICE' || entry.action === 'RECALCULATE_NIGHT_BEFORE') return [
     `فاکتور ${invoiceName}: مبلغ ${formatCurrency(before.final_amount_toman)} ← ${formatCurrency(after.final_amount_toman)}`
   ];
@@ -588,8 +597,8 @@ function historyChanges(entry) {
     if (field === 'EXPECTED_RETURN_AT') return [`زمان تقریبی برگشت: ${formatDateTime(before.expected_return_at)} ← ${formatDateTime(after.expected_return_at)}`];
     if (field === 'ITEMS') return itemChanges.length ? [] : ['اقلام لیست تغییر کرده‌اند؛ جزئیات این ویرایش قدیمی ثبت نشده است.'];
     if (field === 'NIGHT_BEFORE') return before.night_before === undefined
-      ? ['وضعیت «شب قبل» تغییر کرده است؛ مقدار قبلی ثبت نشده است.']
-      : [`شب قبل: ${before.night_before ? 'فعال' : 'غیرفعال'} ← ${after.night_before ? 'فعال' : 'غیرفعال'}`];
+      ? ['وضعیت «از فردا» تغییر کرده است؛ مقدار قبلی ثبت نشده است.']
+      : [`از فردا: ${before.night_before ? 'فعال' : 'غیرفعال'} ← ${after.night_before ? 'فعال' : 'غیرفعال'}`];
     if (field === 'NOTES') return before.notes === undefined
       ? ['توضیحات لیست تغییر کرده است؛ متن قبلی ثبت نشده است.']
       : [`توضیحات لیست: ${before.notes || 'بدون توضیح'} ← ${after.notes || 'بدون توضیح'}`];
@@ -625,19 +634,71 @@ function formatAuditDateTime(value) {
 </script>
 
 <style scoped>
-table {
-  table-layout: fixed;
+.detail-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.45rem;
+  padding: .5rem .95rem;
+  border: 1px solid transparent;
+  border-radius: .65rem;
+  font-size: .79rem;
+  font-weight: 800;
+  white-space: nowrap;
+  transition: background .15s, border-color .15s, transform .15s;
 }
+.detail-action:not(:disabled):hover { transform: translateY(-1px); }
+.detail-action:disabled { opacity: .55; cursor: wait; }
+.detail-action--primary { color: #fff; background: #0b6252; }
+.detail-action--primary:not(:disabled):hover { background: #075142; }
+.detail-action--payment { color: #fff; background: #24679a; }
+.detail-action--payment:not(:disabled):hover { background: #195782; }
+.detail-action--quiet { color: #315564; border-color: #d7e3e3; background: #f7faf9; }
+.detail-action--quiet:not(:disabled):hover { border-color: #a9cbbe; background: #eff8f3; }
+.detail-action--back { color: #64748b; border-color: #e2e8f0; background: white; }
+.detail-action--back:not(:disabled):hover { background: #f8fafc; }
 
-th,
-td {
-  overflow-wrap: anywhere;
+.invoice-panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.15rem 1.35rem;
+  border-bottom: 1px solid #e6ece9;
+  background: linear-gradient(90deg, #fff 0%, #f6faf8 100%);
 }
+.invoice-panel-heading h3 { color: #164e42; font-size: 1rem; font-weight: 900; }
+.invoice-panel-heading p { margin-top: .2rem; color: #64748b; font-size: .73rem; }
+.invoice-count { flex: none; padding: .35rem .7rem; border-radius: 999px; background: #e6f4ed; color: #08745d; font-size: .72rem; font-weight: 800; }
+.invoice-table-wrap { padding: 1rem 1.25rem 1.25rem; overflow-x: auto; }
+.invoice-table { width: 100%; min-width: 990px; border: 1px solid #e5ece8; border-collapse: separate; border-spacing: 0; border-radius: .75rem; overflow: hidden; }
+.invoice-table th { padding: .85rem .95rem; background: #f3f7f5; color: #466258; font-size: .72rem; font-weight: 800; text-align: right; white-space: nowrap; }
+.invoice-table td { padding: .95rem; border-top: 1px solid #eaf0ec; color: #334155; font-size: .82rem; vertical-align: middle; }
+.invoice-table tbody tr { background: white; transition: background .15s; }
+.invoice-table tbody tr:hover { background: #f9fcfa; }
+.invoice-table th:last-child, .invoice-table td:last-child { width: 7rem; }
+.invoice-number { color: #0c7763; font-size: .94rem; font-weight: 900; direction: ltr; display: inline-block; }
+.invoice-reservation-number { color: #475569; font-size: .83rem; font-weight: 800; direction: ltr; display: inline-block; }
+.invoice-type { display: inline-block; padding: .3rem .6rem; border: 1px solid #e3e9ee; border-radius: .4rem; background: #f8fafc; font-weight: 700; }
+.invoice-date { white-space: nowrap; color: #64748b !important; }
+.invoice-amount { white-space: nowrap; color: #172f43; font-size: .88rem; font-weight: 900; }
+.invoice-issue-status, .invoice-send-status { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-height: 2rem; padding: .3rem .65rem; border-radius: 999px; font-size: .73rem; font-weight: 800; white-space: nowrap; }
+.invoice-issue-status--done { color: #047857; background: #e8f7ef; }
+.invoice-issue-status--pending { color: #a16207; background: #fff6e3; }
+.invoice-status-dot { width: .4rem; height: .4rem; border-radius: 50%; background: currentColor; }
+.invoice-send-status { border-width: 1px; cursor: pointer; }
+.invoice-send-status:hover { filter: brightness(.97); }
+.invoice-row-actions { display: flex; align-items: center; gap: .4rem; }
+.invoice-icon-button { display: inline-flex; align-items: center; justify-content: center; width: 2.2rem; height: 2.2rem; border: 1px solid #dce7e1; border-radius: .55rem; background: #f6faf8; color: #276b57; transition: background .15s, border-color .15s; }
+.invoice-icon-button:hover:not(:disabled) { background: #e8f5ed; border-color: #a8cdbb; }
+.invoice-icon-button--delete { color: #be4b55; border-color: #f6d8dc; background: #fff7f8; }
+.invoice-icon-button--delete:hover:not(:disabled) { background: #ffecef; border-color: #ecaab2; }
+.invoice-icon-button:disabled { opacity: .5; cursor: wait; }
+.invoice-icon-button svg { width: 1.1rem; height: 1.1rem; }
 
-.app-badge {
-  max-width: 100%;
-  white-space: normal;
-  text-align: center;
-  line-height: 1.35;
+@media (max-width: 767px) {
+  .invoice-panel-heading { align-items: flex-start; }
+  .invoice-panel-heading p { max-width: 15rem; }
+  .invoice-table-wrap { padding: .7rem; }
 }
 </style>

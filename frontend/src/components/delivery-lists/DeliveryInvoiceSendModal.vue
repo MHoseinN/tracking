@@ -5,7 +5,7 @@
       <div class="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl">
         <header class="flex items-center justify-between border-b border-slate-300 px-6 py-4">
           <div>
-            <h3 class="text-lg font-black text-slate-900">مدیریت ارسال فاکتور</h3>
+            <h3 class="text-lg font-black text-slate-900">صدور و ارسال فاکتور</h3>
             <p class="mt-1 text-xs text-slate-500">فاکتور شماره {{ invoice?.invoice_number || '—' }}</p>
           </div>
           <button type="button" class="rounded-lg border border-slate-200 px-3 py-2 text-slate-500"
@@ -14,15 +14,19 @@
 
         <div class="overflow-y-auto p-6">
           <div class="mb-5 flex items-center gap-3 rounded-lg border border-slate-300 bg-slate-50 p-4">
-            <span class="text-sm font-bold text-slate-700">وضعیت فعلی:</span>
+            <span class="text-sm font-bold text-slate-700">ارسال به مشتری:</span>
             <span class="app-badge" :class="invoice?.send_status === 'SENT' ? 'bg-cyan-100 text-cyan-700' : 'bg-rose-100 text-rose-700'">
               {{ invoice?.send_status === 'SENT' ? 'ارسال‌شده' : 'ارسال‌نشده' }}
+            </span>
+            <span class="text-sm font-bold text-slate-700">صدور در ایتا:</span>
+            <span class="app-badge" :class="invoice?.eitaa_issued_at ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'">
+              {{ invoice?.eitaa_issued_at ? 'تأییدشده' : 'در انتظار' }}
             </span>
           </div>
 
           <section v-if="listId" class="mb-6 rounded-lg border border-indigo-200 bg-indigo-50 p-4">
             <h4 class="text-sm font-black text-indigo-900">آماده‌سازی و ارسال به گروه ایتا</h4>
-            <p class="mt-1 text-xs text-indigo-700">پس از ارسال، پیام را در گروه بررسی کنید و نتیجه را تأیید کنید. تا آن زمان وضعیت فاکتور ارسال‌نشده می‌ماند.</p>
+
             <div class="mt-4 flex flex-wrap items-center gap-3">
               <label class="text-sm font-bold text-slate-700">قالب
                 <select v-model="eitaaFormat" class="ml-2 rounded-lg border border-slate-300 bg-white px-3 py-2">
@@ -30,12 +34,20 @@
                 </select>
               </label>
               <fieldset v-if="eitaaFormat === 'TEXT'" class="flex items-center gap-3 text-sm font-bold text-slate-700">
-                <legend class="sr-only">عنوان مخاطب</legend>
-                <span>عنوان مخاطب:</span>
+                <legend class="sr-only"> مشتری</legend>
+                <span> مشتری:</span>
                 <label class="flex items-center gap-1"><input v-model="eitaaSalutation" type="radio" value="MR" name="eitaa-salutation" /> آقا</label>
                 <label class="flex items-center gap-1"><input v-model="eitaaSalutation" type="radio" value="MS" name="eitaa-salutation" /> خانم</label>
               </fieldset>
-              <button type="button" class="app-button-secondary" :disabled="previewLoading" @click="loadEitaaPreview">{{ previewLoading ? 'در حال آماده‌سازی...' : 'بازخوانی پیش‌نمایش' }}</button>
+              <button v-if="eitaaFormat === 'TEXT'" type="button"
+                class="app-button-secondary inline-flex items-center gap-2"
+                :class="copiedText ? 'border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700' : ''"
+                :disabled="!editedEitaaText.trim() || previewLoading" :aria-label="copiedText ? 'متن فاکتور کپی شد' : 'کپی متن فاکتور'"
+                @click="copyEitaaText">
+                <svg v-if="copiedText" xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m5 12 4 4L19 6" /></svg>
+                <svg v-else xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="2" /><path stroke-linecap="round" stroke-linejoin="round" d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" /></svg>
+                {{ copiedText ? 'کپی شد' : 'کپی متن' }}
+              </button>
             </div>
             <p v-if="eitaaError" class="mt-3 text-sm text-rose-700">{{ eitaaError }}</p>
             <div v-if="eitaaPreview" class="mt-4 rounded-lg border border-slate-200 bg-white p-3">
@@ -47,21 +59,32 @@
                   aria-label="متن قابل ویرایش فاکتور ایتا"></textarea>
                 <span class="mt-1 block text-xs text-slate-500">{{ editedEitaaText.length }} / ۳۹۰۰ نویسه</span>
               </label>
-              <img v-else-if="eitaaPreview.image_base64" :src="`data:image/png;base64,${eitaaPreview.image_base64}`" alt="پیش‌نمایش تصویری فاکتور" class="max-h-96 max-w-full object-contain" />
+              <img v-if="eitaaFormat === 'IMAGE' && eitaaPreview.image_base64" :src="`data:image/png;base64,${eitaaPreview.image_base64}`" alt="پیش‌نمایش تصویری فاکتور" class="max-h-96 max-w-full object-contain" />
             </div>
             <div v-if="pendingDispatch" class="mt-4 rounded-lg bg-amber-100 p-3 text-sm text-amber-900">
               {{ pendingDispatch.status === 'UNCERTAIN' ? 'نتیجه درخواست نامشخص است.' : 'درخواست ارسال توسط ایتایار پذیرفته شد.' }} لطفاً پیام را در گروه بررسی کنید.
               <div class="mt-3 flex flex-wrap gap-2">
-                <button type="button" class="app-button-primary" :disabled="eitaaBusy" @click="confirmEitaa(true)">در گروه ارسال شده است</button>
-                <button type="button" class="app-button-secondary" :disabled="eitaaBusy" @click="confirmEitaa(false)">ارسال نشده است</button>
+                <button type="button" class="app-button-primary" :disabled="eitaaBusy" @click="confirmEitaa(true)">تأیید صدور در ایتا</button>
+                <button type="button" class="app-button-secondary" :disabled="eitaaBusy" @click="confirmEitaa(false)">در ایتا ارسال نشده است</button>
               </div>
             </div>
-            <button v-else type="button" class="app-button-primary mt-4" :disabled="eitaaBusy || previewLoading || !eitaaPreview || invoice?.send_status === 'SENT' || (eitaaFormat === 'TEXT' && !editedEitaaText.trim())" @click="sendEitaa">
-              {{ eitaaBusy ? 'در حال ارسال...' : `ارسال فاکتور ${eitaaFormat === 'TEXT' ? 'متنی' : 'تصویری'} به گروه ایتا` }}
+            <button v-else type="button" class="app-button-primary mt-4" :disabled="eitaaBusy || previewLoading || !eitaaPreview || Boolean(invoice?.eitaa_issued_at) || (eitaaFormat === 'TEXT' && !editedEitaaText.trim())" @click="sendEitaa">
+              {{ eitaaBusy ? 'در حال ارسال...' : 'ارسال به ایتا' }}
             </button>
+            <button v-if="eitaaPreview && !invoice?.eitaa_issued_at" type="button"
+              class="app-button-secondary mt-4 mr-2" :disabled="eitaaBusy || saving"
+              @click="manualConfirmPending = true">صدور دستی</button>
+            <div v-if="manualConfirmPending" class="mt-3 rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900">
+              فاکتور را در گروه ایتا بررسی کرده‌اید و صدور دستی آن را تأیید می‌کنید؟
+              <div class="mt-3 flex gap-2">
+                <button type="button" class="app-button-primary" :disabled="eitaaBusy" @click="confirmManualEitaa">تأیید صدور دستی</button>
+                <button type="button" class="app-button-secondary" :disabled="eitaaBusy" @click="manualConfirmPending = false">انصراف</button>
+              </div>
+            </div>
           </section>
 
           <form class="mb-6" @submit.prevent="submit">
+            <h4 class="mb-3 text-sm font-black text-slate-800">ارسال به مشتری</h4>
             <table class="w-full border-collapse border border-slate-300">
               <tbody>
                 <tr>
@@ -167,6 +190,8 @@ const editedEitaaText = ref('');
 const previewLoading = ref(false);
 const eitaaBusy = ref(false);
 const eitaaError = ref('');
+const copiedText = ref(false);
+const manualConfirmPending = ref(false);
 const pendingDispatch = computed(() => ['SENDING', 'AWAITING_CONFIRMATION', 'UNCERTAIN'].includes(eitaaPreview.value?.dispatch?.status)
   ? eitaaPreview.value.dispatch : null);
 
@@ -203,15 +228,41 @@ async function confirmEitaa(delivered) {
   try {
     const result = (await deliveryListService.confirmEitaaInvoice(props.listId, props.invoice.id, delivered)).data;
     emit('eitaa-updated', result);
+    manualConfirmPending.value = false;
     await loadEitaaPreview();
   } catch (error) { eitaaError.value = getApiErrorMessage(error, 'ثبت نتیجه ارسال انجام نشد'); }
   finally { eitaaBusy.value = false; }
 }
 
+async function copyEitaaText() {
+  try {
+    await navigator.clipboard.writeText(editedEitaaText.value);
+    copiedText.value = true;
+  } catch (_error) {
+    eitaaError.value = 'کپی خودکار انجام نشد؛ متن را از کادر بالا انتخاب و کپی کنید.';
+  }
+}
+
+async function confirmManualEitaa() {
+  if (eitaaBusy.value) return;
+  eitaaBusy.value = true;
+  eitaaError.value = '';
+  try {
+    const result = (await deliveryListService.confirmManualEitaaInvoice(props.listId, props.invoice.id)).data;
+    emit('eitaa-updated', result);
+    manualConfirmPending.value = false;
+    await loadEitaaPreview();
+  } catch (error) { eitaaError.value = getApiErrorMessage(error, 'ثبت صدور دستی انجام نشد'); }
+  finally { eitaaBusy.value = false; }
+}
+
 watch([() => props.isOpen, () => props.invoice?.id, eitaaFormat, eitaaSalutation], () => {
   eitaaPreview.value = null;
+  copiedText.value = false;
+  manualConfirmPending.value = false;
   if (props.isOpen) void loadEitaaPreview();
 });
+watch(editedEitaaText, () => { copiedText.value = false; });
 
 watch(() => props.isOpen, (isOpen) => {
   if (!isOpen) return;

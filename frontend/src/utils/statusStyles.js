@@ -8,7 +8,7 @@ export const STATUS_GROUPS = Object.freeze({
   }),
   invoice: Object.freeze({
     NONE: { label: 'بدون فاکتور', tone: 'neutral' },
-    WAITING: { label: 'در انتظار فاکتور', tone: 'warning' },
+    WAITING: { label: 'در انتظار صدور', tone: 'warning' },
     PARTIALLY_ISSUED: { label: 'صدور جزئی', tone: 'warning' },
     ISSUED: { label: 'صادرشده', tone: 'success' },
     NO_INVOICE_NEEDED: { label: 'بدون نیاز به فاکتور', tone: 'neutral' }

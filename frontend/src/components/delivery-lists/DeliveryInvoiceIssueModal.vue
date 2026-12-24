@@ -5,7 +5,7 @@
         <header
           class="sticky top-0 z-10 flex items-center justify-between border-b border-slate-300 bg-white px-6 py-5">
           <div>
-            <h2 class="text-xl font-black text-slate-900">بررسی و صدور فاکتور</h2>
+            <h2 class="text-xl font-black text-slate-900">بررسی و ساخت فاکتور</h2>
             <p class="mt-1 text-xs text-slate-500">{{ preview?.list?.list_number }} — فقط اقلامی که واقعاً برگشته‌اند
             </p>
           </div>

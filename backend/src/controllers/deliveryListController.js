@@ -142,6 +142,15 @@ function updateIssuedInvoice(req, res) {
   } catch (error) { return handleError(error, res); }
 }
 
+function deleteIssuedInvoice(req, res) {
+  if (hasValidationErrors(req, res)) return undefined;
+  try {
+    const result = invoiceService.deleteInvoice(req.params.id, req.params.invoiceId, req.user.id);
+    deliveryListEvents.publish({ action: 'INVOICE_DELETED', list_id: Number(req.params.id) });
+    return res.json({ ...result, list: draftService.getList(req.params.id) });
+  } catch (error) { return handleError(error, res); }
+}
+
 function updateInvoiceSendStatus(req, res) {
   if (hasValidationErrors(req, res)) return undefined;
   try {
@@ -183,6 +192,15 @@ function confirmEitaaInvoice(req, res) {
     const result = eitaaInvoiceService.confirm(req.params.id, req.params.invoiceId, req.body.delivered, req.user.id);
     require('../routes/damagedAssetRoutes').syncInvoiceAssets(Number(req.params.invoiceId));
     deliveryListEvents.publish({ action: 'INVOICE_SEND_UPDATED', list_id: Number(req.params.id) });
+    return res.json({ ...result, list: draftService.getList(req.params.id) });
+  } catch (error) { return handleError(error, res); }
+}
+
+function confirmManualEitaaInvoice(req, res) {
+  if (hasValidationErrors(req, res)) return undefined;
+  try {
+    const result = eitaaInvoiceService.confirmManual(req.params.id, req.params.invoiceId, req.user.id);
+    deliveryListEvents.publish({ action: 'INVOICE_ISSUED_IN_EITAA', list_id: Number(req.params.id) });
     return res.json({ ...result, list: draftService.getList(req.params.id) });
   } catch (error) { return handleError(error, res); }
 }
@@ -308,10 +326,12 @@ module.exports = {
   excludeInvoiceItems,
   getIssuedInvoice,
   updateIssuedInvoice,
+  deleteIssuedInvoice,
   updateInvoiceSendStatus,
   previewEitaaInvoice,
   sendEitaaInvoice,
   confirmEitaaInvoice,
+  confirmManualEitaaInvoice,
   getSettlement,
   recordPayment,
   voidPayment,

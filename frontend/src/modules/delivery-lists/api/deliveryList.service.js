@@ -118,6 +118,7 @@ export const deliveryListService = {
   updateInvoice(id, invoiceId, payload) {
     return api.put(`/delivery-lists/${id}/invoices/${invoiceId}`, payload);
   },
+  deleteInvoice(id, invoiceId) { return api.delete(`/delivery-lists/${id}/invoices/${invoiceId}`); },
   updateInvoiceSendStatus(id, invoiceId, payload) {
     return api.patch(`/delivery-lists/${id}/invoices/${invoiceId}/send-status`, payload);
   },
@@ -129,6 +130,9 @@ export const deliveryListService = {
   },
   confirmEitaaInvoice(id, invoiceId, delivered) {
     return api.post(`/delivery-lists/${id}/invoices/${invoiceId}/eitaa-confirm`, { delivered });
+  },
+  confirmManualEitaaInvoice(id, invoiceId) {
+    return api.post(`/delivery-lists/${id}/invoices/${invoiceId}/eitaa-manual-confirm`);
   },
   getSettlement(id) { return api.get(`/delivery-lists/${id}/settlement`); },
   recordPayment(id, payload) { return api.post(`/delivery-lists/${id}/payments`, payload); },

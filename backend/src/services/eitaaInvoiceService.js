@@ -22,7 +22,8 @@ function invoiceContent(db, listId, invoiceId, salutation = 'MR') {
   const data = getInvoicePdfData(db, listId, invoiceId);
   const { invoice, lines, adjustments } = data;
   const customer = invoice.customer_name || 'مشتری';
-  const items = lines.map((line) => `${Number(line.quantity)} عدد ${line.description}`);
+  const items = lines.map((line) => Number(line.quantity) === 1
+    ? line.description : `${Number(line.quantity)} عدد ${line.description}`);
   const extras = adjustments.filter((item) => ['DAMAGE', 'TRANSPORT', 'OTHER'].includes(item.adjustment_type))
     .map((item) => item.description);
   const days = [...new Set(lines.map((line) => Number(line.charged_days)).filter(Boolean))];
@@ -98,7 +99,9 @@ function createEitaaInvoiceService(db) {
     if (format === 'TEXT' && (!messageText.trim() || messageText.length > 3900)) {
       throw new DeliveryListDraftError('متن پیام باید بین ۱ تا ۳۹۰۰ نویسه باشد', 400);
     }
-    if (content.invoice.send_status === 'SENT') throw new DeliveryListDraftError('این فاکتور قبلاً ارسال‌شده ثبت شده است', 409);
+    if (invoices.getInvoice(listId, invoiceId).eitaa_issued_at) {
+      throw new DeliveryListDraftError('صدور این فاکتور قبلاً تأیید شده است', 409);
+    }
     const previous = latestDispatch(db, invoiceId);
     if (previous && ['SENDING', 'AWAITING_CONFIRMATION', 'UNCERTAIN'].includes(previous.status)) {
       throw new DeliveryListDraftError('ابتدا نتیجه ارسال قبلی را در گروه بررسی و تأیید کنید', 409);
@@ -137,7 +140,7 @@ function createEitaaInvoiceService(db) {
   }
 
   function confirm(listId, invoiceId, delivered, actorUserId) {
-    invoices.getInvoice(listId, invoiceId);
+    const currentInvoice = invoices.getInvoice(listId, invoiceId);
     const dispatch = latestDispatch(db, invoiceId);
     if (!dispatch || !['SENDING', 'AWAITING_CONFIRMATION', 'UNCERTAIN'].includes(dispatch.status)) {
       throw new DeliveryListDraftError('ارسال در انتظار تأییدی برای این فاکتور وجود ندارد', 409);
@@ -145,24 +148,48 @@ function createEitaaInvoiceService(db) {
     if (dispatch.status === 'SENDING' && Date.now() - Date.parse(`${dispatch.created_at.replace(' ', 'T')}Z`) < 60000) {
       throw new DeliveryListDraftError('درخواست ارسال هنوز در حال انجام است؛ کمی بعد نتیجه را بررسی کنید', 409);
     }
-    const invoice = delivered
-      ? invoices.updateSendStatus(listId, invoiceId, {
-        send_status: 'SENT', channel: 'EITA', recipient: process.env.EITAAYAR_CHAT_ID?.trim() || null,
-        notes: `تأیید دستی ارسال ایتا؛ شناسه تلاش ${dispatch.id}`
-      }, actorUserId)
-      : invoices.getInvoice(listId, invoiceId);
-    db.prepare(`UPDATE eitaa_invoice_dispatches
-      SET status = ?, confirmed_at = CURRENT_TIMESTAMP, confirmed_by_user_id = ? WHERE id = ?`)
-      .run(delivered ? 'CONFIRMED' : 'NOT_DELIVERED', actorUserId, dispatch.id);
-    if (!delivered) db.prepare(`INSERT INTO audit_logs
+    db.transaction(() => {
+      db.prepare(`UPDATE eitaa_invoice_dispatches
+        SET status = ?, confirmed_at = CURRENT_TIMESTAMP, confirmed_by_user_id = ? WHERE id = ?`)
+        .run(delivered ? 'CONFIRMED' : 'NOT_DELIVERED', actorUserId, dispatch.id);
+      if (delivered) markIssued(listId, currentInvoice, actorUserId, 'API');
+      else db.prepare(`INSERT INTO audit_logs
       (actor_user_id, entity_type, entity_id, action, after_json, metadata_json)
       VALUES (?, 'INVOICE', ?, 'EITAA_SEND_REJECTED', ?, ?)`)
-      .run(actorUserId, String(invoiceId), JSON.stringify({ dispatch_id: dispatch.id }),
-        JSON.stringify({ delivery_list_id: Number(listId) }));
+        .run(actorUserId, String(invoiceId), JSON.stringify({ dispatch_id: dispatch.id }),
+          JSON.stringify({ delivery_list_id: Number(listId) }));
+    })();
+    const invoice = delivered ? invoices.getInvoice(listId, invoiceId) : currentInvoice;
     return { invoice, dispatch: latestDispatch(db, invoiceId) };
   }
 
-  return { preview, send, confirm, imageBuffer: (listId, invoiceId) => images.generate(listId, invoiceId) };
+  function markIssued(listId, invoice, actorUserId, method) {
+    if (invoice.eitaa_issued_at) throw new DeliveryListDraftError('صدور این فاکتور قبلاً تأیید شده است', 409);
+    db.prepare(`UPDATE invoices SET eitaa_issued_at = CURRENT_TIMESTAMP,
+      updated_at = CURRENT_TIMESTAMP, version = version + 1 WHERE id = ?`).run(invoice.id);
+    require('./deliveryInvoiceService').recalculateInvoiceSendStatus(db, Number(listId));
+    db.prepare(`INSERT INTO audit_logs (actor_user_id, entity_type, entity_id, action,
+      after_json, metadata_json) VALUES (?, 'INVOICE', ?, 'CONFIRM_EITAA_ISSUE', ?, ?)`)
+      .run(actorUserId, String(invoice.id), JSON.stringify({ method, issued: true }),
+        JSON.stringify({ delivery_list_id: Number(listId) }));
+  }
+
+  function confirmManual(listId, invoiceId, actorUserId) {
+    const invoice = invoices.getInvoice(listId, invoiceId);
+    db.transaction(() => {
+      const dispatch = latestDispatch(db, invoiceId);
+      if (dispatch && ['SENDING', 'AWAITING_CONFIRMATION', 'UNCERTAIN'].includes(dispatch.status)) {
+        db.prepare(`UPDATE eitaa_invoice_dispatches SET status = 'CONFIRMED',
+          confirmed_at = CURRENT_TIMESTAMP, confirmed_by_user_id = ? WHERE id = ?`)
+          .run(actorUserId, dispatch.id);
+      }
+      markIssued(listId, invoice, actorUserId, 'MANUAL');
+    })();
+    return { invoice: invoices.getInvoice(listId, invoiceId), dispatch: latestDispatch(db, invoiceId) };
+  }
+
+  return { preview, send, confirm, confirmManual,
+    imageBuffer: (listId, invoiceId) => images.generate(listId, invoiceId) };
 }
 
 module.exports = { createEitaaInvoiceService };
