@@ -250,6 +250,9 @@ function getCustomerWorkflow(req, res) {
         ) AS last_returned_at,
         (SELECT COUNT(*) FROM invoices i WHERE i.delivery_list_id = dl.id
           AND i.status = 'ISSUED' AND i.deleted_at IS NULL) AS issued_invoice_count,
+        (SELECT COUNT(*) FROM invoices i WHERE i.delivery_list_id = dl.id
+          AND i.status = 'ISSUED' AND i.eitaa_issued_at IS NOT NULL
+          AND i.deleted_at IS NULL) AS eitaa_issued_invoice_count,
         COALESCE((SELECT SUM(dli.delivered_quantity - COALESCE((SELECT SUM(rei.healthy_quantity + rei.damaged_quantity)
           FROM return_event_items rei WHERE rei.delivery_list_item_id = dli.id AND rei.deleted_at IS NULL), 0))
           FROM delivery_list_items dli WHERE dli.delivery_list_id = dl.id AND dli.deleted_at IS NULL), 0) AS remaining_quantity,

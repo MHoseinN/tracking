@@ -66,7 +66,7 @@ function applyIssuedInvoiceTotal(db, listId, targetTotal) {
           final_amount_toman = final_amount_toman + ?,
           extra_charges_toman = extra_charges_toman + ?,
           discount_amount_toman = discount_amount_toman + ?,
-          send_status = 'NOT_SENT', updated_at = CURRENT_TIMESTAMP,
+          send_status = 'NOT_SENT', eitaa_issued_at = NULL, updated_at = CURRENT_TIMESTAMP,
           version = version + 1
       WHERE id = ?
     `).run(amount, amount, increase, discount, invoice.id);
@@ -182,7 +182,7 @@ function recalculateReturnedDays(db, listId, deliveredAt, nightBefore, actorUser
       throw new DeliveryListDraftError('با تغییر شب قبل، تخفیف فاکتور از مبلغ آن بیشتر می‌شود؛ ابتدا تخفیف فاکتور را اصلاح کنید', 409);
     }
     db.prepare(`UPDATE invoices SET subtotal_toman = ?, discount_amount_toman = ?,
-      final_amount_toman = ?, price = ?, send_status = 'NOT_SENT',
+      final_amount_toman = ?, price = ?, send_status = 'NOT_SENT', eitaa_issued_at = NULL,
       updated_at = CURRENT_TIMESTAMP, version = version + 1 WHERE id = ?`)
       .run(subtotal, discount, finalAmount, finalAmount, invoiceId);
     db.prepare(`UPDATE invoice_adjustments SET amount_toman = ?, updated_at = CURRENT_TIMESTAMP
@@ -382,7 +382,7 @@ function createDeliveryListDraftService(db) {
     const invoices = db.prepare(`
       SELECT invoices.id, invoices.parent_invoice_id, invoices.invoice_number,
              invoices.invoice_type, invoices.status, invoices.settlement_status,
-             invoices.send_status, invoices.subtotal_toman, invoices.extra_charges_toman,
+             invoices.send_status, invoices.eitaa_issued_at, invoices.subtotal_toman, invoices.extra_charges_toman,
              invoices.discount_percent_basis_points, invoices.discount_amount_toman,
              invoices.rounding_adjustment_toman, invoices.final_amount_toman,
              invoices.issued_at, invoices.created_at,
@@ -407,7 +407,7 @@ function createDeliveryListDraftService(db) {
       ORDER BY invoices.issued_at, invoices.id
     `).all(id);
     const lineStatement = db.prepare(`
-      SELECT id, line_type, description, quantity, billing_from_at, billing_to_at,
+      SELECT id, delivery_list_item_id, line_type, description, quantity, billing_from_at, billing_to_at,
              charged_days, unit_price_toman, line_total_toman
       FROM invoice_lines
       WHERE invoice_id = ? AND deleted_at IS NULL
@@ -517,6 +517,10 @@ function createDeliveryListDraftService(db) {
                WHERE invoices.delivery_list_id = delivery_lists.id
                  AND invoices.status = 'ISSUED'
                  AND invoices.deleted_at IS NULL) AS issued_invoice_count
+             ,(SELECT COUNT(*) FROM invoices
+               WHERE invoices.delivery_list_id = delivery_lists.id
+                 AND invoices.status = 'ISSUED' AND invoices.eitaa_issued_at IS NOT NULL
+                 AND invoices.deleted_at IS NULL) AS eitaa_issued_invoice_count
              ,COALESCE((SELECT SUM(delivery_list_items.delivered_quantity -
                COALESCE((SELECT SUM(return_event_items.healthy_quantity + return_event_items.damaged_quantity)
                  FROM return_event_items WHERE return_event_items.delivery_list_item_id = delivery_list_items.id
@@ -816,10 +820,28 @@ function createDeliveryListDraftService(db) {
 
       existingItems.forEach((item) => {
         if (retainedIds.has(Number(item.id))) return;
-        // Older clients omit migrated account items with no catalog product.
+        // Legacy account rows have no catalog product and may be absent from older editors.
         if (!item.product_id && Number(item.returned_quantity) > 0) return;
         if (Number(item.returned_quantity) > 0) {
-          throw new DeliveryListDraftError('قلم دارای سابقه برگشت یا خسارت قابل حذف نیست');
+          if (db.prepare(`SELECT 1 FROM return_event_items WHERE delivery_list_item_id = ?
+            AND damaged_quantity > 0 AND deleted_at IS NULL LIMIT 1`).get(item.id)) {
+            throw new DeliveryListDraftError('قلم دارای سابقه خسارت است؛ ابتدا سابقه خسارت را بررسی کنید', 409);
+          }
+          if (db.prepare(`SELECT 1 FROM invoice_lines WHERE delivery_list_item_id = ?
+            AND deleted_at IS NULL LIMIT 1`).get(item.id)) {
+            throw new DeliveryListDraftError('ابتدا این قلم را از فاکتور فعال حذف یا فاکتور را حذف کنید', 409);
+          }
+          if (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'damaged_assets'").get()
+            && db.prepare(`SELECT 1 FROM damaged_assets WHERE return_event_item_id IN
+              (SELECT id FROM return_event_items WHERE delivery_list_item_id = ?) LIMIT 1`).get(item.id)) {
+            throw new DeliveryListDraftError('قلم دارای سابقه خسارت است؛ ابتدا سابقه خسارت را بررسی کنید', 409);
+          }
+          db.prepare(`UPDATE return_event_items SET deleted_at = CURRENT_TIMESTAMP,
+            updated_at = CURRENT_TIMESTAMP WHERE delivery_list_item_id = ? AND deleted_at IS NULL`).run(item.id);
+          db.prepare(`UPDATE return_events SET deleted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+            WHERE delivery_list_id = ? AND deleted_at IS NULL AND NOT EXISTS
+              (SELECT 1 FROM return_event_items WHERE return_event_id = return_events.id
+                AND deleted_at IS NULL)`).run(id);
         }
         db.prepare(`
           UPDATE delivery_list_items
@@ -857,6 +879,7 @@ function createDeliveryListDraftService(db) {
       }
 
       if (draft.status !== 'DRAFT') {
+        require('./deliveryInvoiceService').recalculateInvoiceSendStatus(db, id);
         const state = db.prepare(`
           SELECT
             (SELECT COALESCE(SUM(delivered_quantity), 0)

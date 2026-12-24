@@ -18,10 +18,12 @@ const {
   issueInvoice,
   getIssuedInvoice,
   updateIssuedInvoice,
+  deleteIssuedInvoice,
   updateInvoiceSendStatus,
   previewEitaaInvoice,
   sendEitaaInvoice,
   confirmEitaaInvoice,
+  confirmManualEitaaInvoice,
   getSettlement,
   recordPayment,
   voidPayment,
@@ -134,6 +136,9 @@ router.put('/:id/invoices/:invoiceId', [
   body('discount_amount_toman').optional().isInt({ min: 0 }),
   body('rounding_adjustment_toman').optional().isInt({ max: 0 })
 ], updateIssuedInvoice);
+router.delete('/:id/invoices/:invoiceId', [
+  idValidation, param('invoiceId').isInt({ min: 1 })
+], deleteIssuedInvoice);
 router.patch('/:id/invoices/:invoiceId/send-status', [
   idValidation,
   param('invoiceId').isInt({ min: 1 }),
@@ -155,6 +160,9 @@ router.post('/:id/invoices/:invoiceId/eitaa-send', [
 router.post('/:id/invoices/:invoiceId/eitaa-confirm', [
   idValidation, param('invoiceId').isInt({ min: 1 }), body('delivered').isBoolean()
 ], confirmEitaaInvoice);
+router.post('/:id/invoices/:invoiceId/eitaa-manual-confirm', [
+  idValidation, param('invoiceId').isInt({ min: 1 })
+], confirmManualEitaaInvoice);
 router.get('/:id/settlement', [idValidation], getSettlement);
 router.post('/:id/payments', [
   idValidation,

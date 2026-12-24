@@ -24,7 +24,7 @@
                 </small>
               </span>
               <input v-show="!form.customerId || customerSearchOpen" ref="customerInputRef"
-                v-model.trim="form.customerName" type="text" maxlength="255"
+                v-model.trim="customerSearchValue" type="text" maxlength="255"
                 placeholder="نام مشتری را وارد یا انتخاب کنید" autocomplete="off" role="combobox"
                 aria-autocomplete="list" aria-controls="customer-search-results" :aria-expanded="customerSearchOpen"
                 :aria-activedescendant="activeCustomerOptionId" @focus="openCustomerSearch"
@@ -32,9 +32,14 @@
                 @keydown.down.prevent="moveCustomerSelection(1)" @keydown.up.prevent="moveCustomerSelection(-1)"
                 @keydown.enter.prevent="selectHighlightedCustomer"
                 @keydown.escape.prevent="closeCustomerSearchImmediately" />
-              <button type="button" title="ایجاد مشتری جدید" aria-label="ایجاد مشتری جدید"
+              <button v-if="!form.customerId || customerClearMode" type="button" title="ایجاد مشتری جدید" aria-label="ایجاد مشتری جدید"
                 @click="showCustomerModal = true">+</button>
-              <button v-if="form.customerId" type="button" class="draft-customer-profile-button"
+              <button v-else type="button" class="draft-customer-clear-button"
+                title="پاک کردن انتخاب مشتری" aria-label="پاک کردن انتخاب مشتری"
+                @mousedown.prevent @click="clearSelectedCustomer">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5" /></svg>
+              </button>
+              <button v-if="form.customerId && !customerClearMode" type="button" class="draft-customer-profile-button"
                 title="مشاهده صفحه مشتری" aria-label="مشاهده صفحه مشتری"
                 @mousedown.prevent @click="openCustomerProfile">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -72,19 +77,26 @@
           <label class="draft-field draft-field--row-one-date">
             <span class="draft-field__label">تاریخ تحویل</span>
             <JalaliDatePicker v-model="form.deliveryDate" input-class="draft-field__control" />
-            <small v-if="isDraft" class="text-slate-500">برای لیست‌های گذشته، تاریخ واقعی تحویل را انتخاب کنید.</small>
           </label>
           <label class="draft-field draft-field--row-one-time">
             <span class="draft-field__label">ساعت تحویل</span>
             <TimePicker24 v-model="form.deliveryTime" input-class="draft-field__control" />
           </label>
-          <div class="draft-list-meta">
+          <div class="draft-list-meta" :class="{ 'draft-list-meta--draft': isDraft }">
             <label class="draft-night-before draft-night-before--compact"
               :class="{ 'draft-night-before--active': form.nightBefore }">
               <input v-model="form.nightBefore" type="checkbox" />
               <span class="draft-night-before__switch" aria-hidden="true"><span></span></span>
-              <strong>شب قبل</strong>
+              <strong>از فردا</strong>
             </label>
+          </div>
+          <div v-if="!isDraft" class="draft-field draft-field--readonly draft-field--staff">
+            <span class="draft-field__label">تحویل‌دهنده</span>
+            <span>{{ deliveredByName || 'ثبت نشده' }}</span>
+          </div>
+          <div v-if="!isDraft" class="draft-field draft-field--readonly draft-field--staff">
+            <span class="draft-field__label">دریافت‌کننده</span>
+            <span>{{ returnReceiverNames || 'هنوز دریافت ثبت نشده' }}</span>
           </div>
           <label class="draft-field draft-field--recipient">
             <span class="draft-field__label">تحویل‌گیرنده (اختیاری)</span>
@@ -121,7 +133,7 @@
           </label>
           <label class="draft-field draft-field--row-two-date">
             <span class="draft-field__label">تاریخ تقریبی برگشت</span>
-            <JalaliDatePicker v-model="form.expectedReturnDate" input-class="draft-field__control" />
+            <JalaliDatePicker v-model="form.expectedReturnDate" :show-tomorrow-shortcut="true" input-class="draft-field__control" />
           </label>
           <label class="draft-field draft-field--row-two-time">
             <span class="draft-field__label">ساعت تقریبی برگشت</span>
@@ -131,7 +143,7 @@
             <label class="draft-field draft-field--notes draft-field--row-two-notes">
               <span class="draft-field__label">توضیحات لیست</span>
               <input v-model.trim="form.notes" class="draft-field__control" type="text" maxlength="5000"
-                placeholder="یادداشت اختیاری برای این لیست" />
+                placeholder="توضیحات" />
             </label>
           </div>
         </div>
@@ -234,7 +246,7 @@
                 <td>
                   <div class="draft-row-operations">
                     <button type="button" class="draft-delete-button" :title="deleteButtonTitle(item)"
-                      aria-label="حذف قلم" :disabled="!canDeleteItem(item)" @click="removeProduct(item.localKey)">
+                      aria-label="حذف قلم" :disabled="!canDeleteItem(item)" @click="requestRemoveProduct(item)">
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path d="M3 6h18" />
                         <path d="M8 6V4h8v2" />
@@ -295,6 +307,10 @@
               :disabled="returning || !pendingReturnCount" @click="openReturnConfirm">
               ثبت دریافت‌ها
             </button>
+            <button v-if="!isDraft && embedded" type="button" class="app-button-primary"
+              :disabled="finalizing || !hasUnsavedChanges" @click="openFinalizeConfirm">
+              {{ finalizing ? 'در حال ذخیره...' : 'ذخیره تغییرات' }}
+            </button>
             <span v-if="loadedListNumber" class="draft-id-badge">شماره لیست {{ loadedListNumber }}</span>
             <span class="draft-save-status" :class="saveStatusClass" role="status" aria-live="polite">{{ saveStatusText }}</span>
           </div>
@@ -342,12 +358,17 @@
 
       <p v-if="saveError" class="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
         {{ saveError }}
+        <button type="button" class="mr-3 underline" @click="discardUnsavedChanges">لغو تغییرات ذخیره‌نشده</button>
       </p>
     </div>
 
     <ConfirmModal :is-open="isDraft && showFinalizeConfirm" title="ثبت نهایی تحویل" :message="finalizeConfirmMessage"
       :loading="finalizing" confirm-text="بله، تحویل ثبت شود" loading-text="در حال ثبت تحویل..."
       @confirm="confirmFinalize" @cancel="showFinalizeConfirm = false" />
+    <ConfirmModal :is-open="showLeaveConfirm" title="خروج بدون ذخیره؟"
+      message="تغییرات ذخیره‌نشده این لیست از بین می‌رود."
+      confirm-text="خروج و لغو تغییرات" cancel-text="ماندن در صفحه"
+      @confirm="resolveLeaveConfirm(true)" @cancel="resolveLeaveConfirm(false)" />
 
     <CustomerFormModal :is-open="showCustomerModal" :existing-customers="invoiceStore.customers"
       @close="showCustomerModal = false" @saved="handleCustomerSaved" />
@@ -505,7 +526,7 @@ const props = defineProps({
   initialList: { type: Object, default: null }
 });
 const emit = defineEmits(['saved', 'finalized']);
-defineExpose({ openFinalizeConfirm, openReturnEntry, openReturnEventEditorById });
+defineExpose({ openFinalizeConfirm, openReturnEntry, openReturnEventEditorById, refreshAfterInvoiceChange });
 const route = useRoute();
 const router = useRouter();
 const toast = useToast();
@@ -518,6 +539,8 @@ const finalizing = ref(false);
 const showFinalizeConfirm = ref(false);
 const showCustomerModal = ref(false);
 const customerSearchOpen = ref(false);
+const customerClearMode = ref(false);
+const customerInputDraft = ref('');
 const recipientSearchOpen = ref(false);
 const recipientActiveIndex = ref(-1);
 const customerActiveIndex = ref(-1);
@@ -557,7 +580,11 @@ const saveError = ref('');
 const lastSavedAt = ref('');
 const currentVersion = ref(1);
 const loadedStatus = ref('DRAFT');
+const registeredInvoices = ref([]);
+const showLeaveConfirm = ref(false);
+let resolveLeave = null;
 const loadedListNumber = ref('');
+const deliveredByName = ref('');
 const revision = ref(0);
 const persistedRevision = ref(0);
 const initialized = ref(false);
@@ -582,11 +609,21 @@ const form = reactive({
 
 const activeItems = computed(() => form.items.filter((item) => item.product_name_snapshot.trim()));
 const displayItems = computed(() => form.items);
+const returnReceiverNames = computed(() => [...new Set(registeredReturnEvents.value
+  .map((event) => event.received_by_name).filter(Boolean))].join('، '));
 const isDraft = computed(() => loadedStatus.value === 'DRAFT');
+const hasUnsavedChanges = computed(() => revision.value > persistedRevision.value);
+const customerSearchValue = computed({
+  get: () => customerClearMode.value ? customerInputDraft.value : form.customerName,
+  set: (value) => {
+    if (customerClearMode.value) customerInputDraft.value = value;
+    else form.customerName = value;
+  }
+});
 
 const filteredCustomers = computed(() => {
-  const query = form.customerName.trim().toLowerCase();
-  const phoneQuery = normalizePhone(form.customerName);
+  const query = customerSearchValue.value.trim().toLowerCase();
+  const phoneQuery = normalizePhone(customerSearchValue.value);
   return invoiceStore.customers
     .filter((customerOption) => !query
       || String(customerOption.name || '').toLowerCase().includes(query)
@@ -690,9 +727,9 @@ const saveStatusClass = computed(() => ({
 }[saveStatus.value]));
 
 const saveStatusText = computed(() => {
-  if (saveStatus.value === 'saving') return 'در حال ذخیره خودکار...';
+  if (saveStatus.value === 'saving') return isDraft.value ? 'در حال ذخیره خودکار...' : 'در حال ذخیره...';
   if (saveStatus.value === 'dirty') return 'تغییرات در انتظار ذخیره';
-  if (saveStatus.value === 'error') return 'ذخیره خودکار ناموفق';
+  if (saveStatus.value === 'error') return isDraft.value ? 'ذخیره خودکار ناموفق' : 'ذخیره ناموفق';
   return lastSavedAt.value ? `ذخیره شد - ${formatSavedTime(lastSavedAt.value)}` : 'همه تغییرات ذخیره شده';
 });
 
@@ -700,6 +737,7 @@ watch(form, scheduleAutosave, { deep: true });
 
 onMounted(async () => {
   window.addEventListener('keydown', focusProductSearchShortcut);
+  window.addEventListener('beforeunload', warnBeforeUnload);
   document.addEventListener('pointerdown', closeAddRowsMenuOnOutside);
   loading.value = true;
   try {
@@ -721,13 +759,17 @@ onMounted(async () => {
 });
 
 onBeforeRouteLeave(async () => {
-  const saved = await persistDraft();
-  return saved || false;
+  if (savePromise) await savePromise;
+  if (isDraft.value && await persistDraft()) return true;
+  if (!hasUnsavedChanges.value) return true;
+  showLeaveConfirm.value = true;
+  return new Promise((resolve) => { resolveLeave = resolve; });
 });
 
 onBeforeUnmount(() => {
   clearTimeout(autosaveTimer);
   window.removeEventListener('keydown', focusProductSearchShortcut);
+  window.removeEventListener('beforeunload', warnBeforeUnload);
   document.removeEventListener('pointerdown', closeAddRowsMenuOnOutside);
 });
 
@@ -742,6 +784,8 @@ async function hydrateDraft(draft) {
     : null;
   form.customerId = draft.customer_id || requestedCustomer?.id || null;
   form.customerName = draft.customer_name || draft.customer_name_snapshot || requestedCustomer?.name || '';
+  customerClearMode.value = false;
+  customerInputDraft.value = '';
   form.recipientName = draft.recipient_name || '';
   form.deliveryDate = draft.delivered_at ? toPersianDate(String(draft.delivered_at).slice(0, 10)) : defaultDate;
   form.deliveryTime = draft.delivered_at ? String(draft.delivered_at).slice(11, 16) : `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
@@ -755,14 +799,18 @@ async function hydrateDraft(draft) {
   form.nightBefore = Boolean(draft.night_before);
   form.notes = draft.notes || '';
   loadedStatus.value = draft.status || 'DRAFT';
+  deliveredByName.value = draft.delivered_by_name || '';
   registeredReturnEvents.value = Array.isArray(draft.return_events) ? draft.return_events : [];
+  registeredInvoices.value = Array.isArray(draft.invoices) ? draft.invoices : [];
   Object.keys(returnEntryState).forEach((key) => delete returnEntryState[key]);
   form.items = (draft.items || []).map((item) => createItemRow(item));
   form.items.forEach((item) => initializeReturnEntry(item));
-  if (loadedStatus.value === 'DRAFT' && form.items.length < 5) addRows(5 - form.items.length);
+  if (loadedStatus.value === 'DRAFT' && form.items.length === 0) addRows(5);
   loadedListNumber.value = draft.list_number || '';
   currentVersion.value = Number(draft.version) || 1;
   lastSavedAt.value = draft.last_autosaved_at || '';
+  saveError.value = '';
+  saveStatus.value = 'saved';
   revision.value = 0;
   persistedRevision.value = 0;
   returnDate.value = defaultDate;
@@ -780,7 +828,7 @@ function scheduleAutosave() {
   saveStatus.value = 'dirty';
   saveError.value = '';
   clearTimeout(autosaveTimer);
-  autosaveTimer = setTimeout(() => persistDraft(), 800);
+  if (isDraft.value) autosaveTimer = setTimeout(() => persistDraft(), 800);
 }
 
 async function persistDraft() {
@@ -811,6 +859,7 @@ async function persistDraft() {
     hydrating.value = false;
     currentVersion.value = Number(result.data.version);
     loadedStatus.value = result.data.status || loadedStatus.value;
+    registeredInvoices.value = Array.isArray(result.data.invoices) ? result.data.invoices : registeredInvoices.value;
     loadedListNumber.value = result.data.list_number || loadedListNumber.value;
     persistedRevision.value = savingRevision;
     lastSavedAt.value = result.data.last_autosaved_at || new Date().toISOString();
@@ -821,11 +870,49 @@ async function persistDraft() {
   });
   const saved = await savePromise;
   savePromise = null;
-  if (saved && revision.value > persistedRevision.value) {
+  if (saved && isDraft.value && revision.value > persistedRevision.value) {
     clearTimeout(autosaveTimer);
     autosaveTimer = setTimeout(() => persistDraft(), 300);
   }
   return saved;
+}
+
+async function refreshAfterInvoiceChange(updatedList) {
+  if (savePromise) await savePromise;
+  const latestList = Number(updatedList.version) < currentVersion.value
+    ? draftStore.currentDraft || updatedList : updatedList;
+  currentVersion.value = Math.max(Number(latestList.version) || 0, currentVersion.value);
+  registeredInvoices.value = Array.isArray(latestList.invoices) ? latestList.invoices : [];
+  saveError.value = '';
+  if (hasUnsavedChanges.value) {
+    saveStatus.value = 'dirty';
+    return true;
+  }
+  await hydrateDraft(latestList);
+  return true;
+}
+
+function resolveLeaveConfirm(leave) {
+  showLeaveConfirm.value = false;
+  const resolve = resolveLeave;
+  resolveLeave = null;
+  resolve?.(leave);
+}
+
+function warnBeforeUnload(event) {
+  if (!hasUnsavedChanges.value) return;
+  event.preventDefault();
+  event.returnValue = '';
+}
+
+async function discardUnsavedChanges() {
+  clearTimeout(autosaveTimer);
+  if (savePromise) await savePromise;
+  const result = await draftStore.getListDetails(draftId.value);
+  if (!result.success) return toast.error(result.message);
+  await hydrateDraft(result.data);
+  emit('saved', result.data);
+  toast.info('تغییرات ذخیره‌نشده لغو شد');
 }
 
 function syncPersistedItemIds(savedItems) {
@@ -883,7 +970,7 @@ function openCustomerSearch() {
 }
 
 function handleCustomerSearchInput() {
-  syncCustomerId();
+  if (!customerClearMode.value) syncCustomerId();
   customerActiveIndex.value = -1;
   openCustomerSearch();
 }
@@ -919,6 +1006,8 @@ function selectHighlightedCustomer() {
 function selectCustomer(customerOption) {
   form.customerId = customerOption.id;
   form.customerName = customerOption.name;
+  customerClearMode.value = false;
+  customerInputDraft.value = '';
   customerSearchOpen.value = false;
   customerActiveIndex.value = -1;
   refreshSelectedCustomerFinancial(customerOption.id);
@@ -927,6 +1016,8 @@ function selectCustomer(customerOption) {
 function closeCustomerSearchImmediately() {
   customerSearchOpen.value = false;
   customerActiveIndex.value = -1;
+  customerClearMode.value = false;
+  customerInputDraft.value = '';
 }
 
 function closeCustomerSearch() {
@@ -937,20 +1028,25 @@ async function openCustomerProfile() {
   syncCustomerId();
   if (!form.customerId) return toast.info('ابتدا یک مشتری را از فهرست انتخاب کنید');
   closeCustomerSearchImmediately();
-  if (!(await persistDraft())) return toast.error('ذخیره لیست پیش از ورود به صفحه مشتری انجام نشد');
+  if (isDraft.value && !(await persistDraft())) return toast.error('ذخیره لیست پیش از ورود به صفحه مشتری انجام نشد');
   router.push(`/customer/${form.customerId}`);
 }
 
 function beginCustomerChange() {
+  clearSelectedCustomer();
+}
+
+function clearSelectedCustomer() {
+  customerClearMode.value = true;
+  customerInputDraft.value = '';
   openCustomerSearch();
   nextTick(() => {
     customerInputRef.value?.focus();
-    customerInputRef.value?.select();
   });
 }
 
 function isExactPhoneMatch(customer) {
-  const queryPhone = normalizePhone(form.customerName);
+  const queryPhone = normalizePhone(customerSearchValue.value);
   return queryPhone.length >= 10 && queryPhone === normalizePhone(customer.phone);
 }
 
@@ -1305,13 +1401,36 @@ function useOverallItemSchedule() {
 }
 
 function canDeleteItem(item) {
-  if (aggregateReturned(item) > 0) return false;
   return Boolean(item.product_name_snapshot) || form.items.length > 5;
 }
 
 function deleteButtonTitle(item) {
-  if (aggregateReturned(item) > 0) return 'قلم دارای سابقه برگشت یا خسارت قابل حذف نیست';
-  return 'حذف قلم';
+  if (deletionBlockReason(item)) return deletionBlockReason(item);
+  return aggregateReturned(item) > 0
+    ? 'حذف قلم و سابقه برگشت آن؛ اگر در فاکتور یا خسارت ثبت شده باشد ابتدا آن سابقه را اصلاح کنید'
+    : 'حذف قلم';
+}
+
+function deletionBlockReason(item) {
+  if (!item.id) return '';
+  const invoice = registeredInvoices.value.find((entry) => (entry.lines || [])
+    .some((line) => Number(line.delivery_list_item_id) === Number(item.id)));
+  if (invoice?.settlement_status === 'PAID') {
+    return 'این قلم در فاکتور پرداخت‌شده است. ابتدا پرداخت را باطل کنید، سپس قلم را از فاکتور و لیست حذف کنید.';
+  }
+  if (invoice) return 'این قلم در فاکتور فعال است. ابتدا آن را از فاکتور حذف کنید.';
+  if (returnEventsForItem(item).some((event) => (event.items || [])
+    .some((record) => Number(record.delivery_list_item_id) === Number(item.id)
+      && Number(record.damaged_quantity) > 0))) {
+    return 'برای این قلم خسارت ثبت شده است. ابتدا سابقه خسارت را اصلاح کنید.';
+  }
+  return '';
+}
+
+function requestRemoveProduct(item) {
+  const reason = deletionBlockReason(item);
+  if (reason) return toast.warning(reason);
+  removeProduct(item.localKey);
 }
 
 function isFullReturnSelected(item) {
@@ -1415,7 +1534,7 @@ async function submitInlineReturn() {
       return toast.error(`شرح خسارت «${item.product_name_snapshot}» را وارد کنید`);
     }
   }
-  if (!(await persistDraft())) return toast.error('ابتدا ذخیره تغییرات لیست را کامل کنید');
+  if (hasUnsavedChanges.value) return toast.warning('ابتدا تغییرات لیست را با دکمه ذخیره تغییرات ثبت کنید');
 
   returning.value = true;
   const result = await draftStore.recordReturn(draftId.value, {
@@ -1447,8 +1566,7 @@ function removeProduct(localKey) {
   if (index < 0) return;
   const oldKey = form.items[index].localKey;
   delete rowSearchState[oldKey];
-  if (form.items.length > 5) form.items.splice(index, 1);
-  else form.items.splice(index, 1, createItemRow());
+  form.items.splice(index, 1);
 }
 
 async function openFinalizeConfirm() {
@@ -1456,6 +1574,7 @@ async function openFinalizeConfirm() {
   const validationMessage = validateForFinalization();
   if (validationMessage) return toast.error(validationMessage);
   if (!isDraft.value) {
+    if (!hasUnsavedChanges.value) return;
     finalizing.value = true;
     const saved = await persistDraft();
     finalizing.value = false;
@@ -1498,6 +1617,9 @@ function handleCustomerSaved(customer) {
   if (!customer) return;
   form.customerId = customer.id;
   form.customerName = customer.name;
+  customerClearMode.value = false;
+  customerInputDraft.value = '';
+  customerSearchOpen.value = false;
   refreshSelectedCustomerFinancial(customer.id);
 }
 
@@ -1564,15 +1686,16 @@ function formatSavedTime(value) {
 }
 
 .draft-list-meta {
-  grid-column: span 4;
+  grid-column: span 2;
   min-width: 0;
   height: 3.25rem;
-  width: min(8.5rem, calc((100% - .75rem) / 2 - .75rem));
+  width: 100%;
 }
+.draft-list-meta--draft { grid-column: span 8; width: min(8.5rem, 100%); }
 
 .draft-information-grid {
   display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-columns: repeat(24, minmax(0, 1fr));
   gap: .75rem;
   padding: 1rem 1.25rem;
   border-bottom: 1px solid #ebe4d7;
@@ -1596,16 +1719,16 @@ function formatSavedTime(value) {
 }
 
 .draft-field--notes {
-  grid-column: span 4;
+  grid-column: span 8;
 }
 
 .draft-field--row-one-customer {
-  grid-column: span 4;
+  grid-column: span 8;
 }
 
 .draft-field--recipient {
   z-index: 35;
-  grid-column: span 4;
+  grid-column: span 8;
 }
 
 .draft-field--recipient .draft-customer-control input {
@@ -1614,7 +1737,7 @@ function formatSavedTime(value) {
 }
 
 .draft-notes-area {
-  grid-column: span 4;
+  grid-column: span 8;
   min-width: 0;
   width: 100%;
   height: 3.25rem;
@@ -1630,7 +1753,7 @@ function formatSavedTime(value) {
 .draft-field--row-one-time,
 .draft-field--row-two-date,
 .draft-field--row-two-time {
-  grid-column: span 2;
+  grid-column: span 4;
 }
 
 .draft-night-before.draft-night-before--compact {
@@ -1652,6 +1775,33 @@ function formatSavedTime(value) {
   font-size: .8rem;
   font-weight: 700;
   background: #faf8f2;
+}
+
+.draft-field--staff {
+  grid-column: span 3;
+  min-width: 0;
+  color: #0f766e;
+  background: #f7fbf9;
+}
+
+@media (min-width: 768px) and (max-width: 1279px) {
+  .draft-information-grid { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .draft-field--row-one-customer,
+  .draft-field--recipient { grid-column: span 4; }
+  .draft-field--row-one-date,
+  .draft-field--row-one-time,
+  .draft-field--row-two-date,
+  .draft-field--row-two-time { grid-column: span 2; }
+  .draft-list-meta { grid-column: span 4; }
+  .draft-list-meta--draft { grid-column: span 4; }
+  .draft-field--staff { grid-column: span 3; }
+  .draft-notes-area { grid-column: span 4; }
+}
+
+.draft-field--staff > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .draft-field__label {
@@ -1767,6 +1917,14 @@ function formatSavedTime(value) {
   border: 1px solid #b9d5cc;
   background: #fff;
 }
+
+.draft-customer-control .draft-customer-clear-button {
+  border: 1px solid #fecdd3;
+  background: #fff5f6;
+  color: #be4457;
+}
+
+.draft-customer-clear-button svg { width: 1rem; height: 1rem; }
 
 .draft-customer-profile-button svg {
   width: 1rem;
@@ -3196,30 +3354,6 @@ function formatSavedTime(value) {
   font-size: 1.05rem;
 }
 
-@media (max-width: 1279px) {
-  .draft-field--row-one-customer {
-    grid-column: span 4;
-  }
-
-  .draft-field--row-one-date,
-  .draft-field--row-one-time {
-    grid-column: span 2;
-  }
-
-  .draft-list-meta {
-    grid-column: span 4;
-  }
-
-  .draft-field--row-two-date,
-  .draft-field--row-two-time {
-    grid-column: span 2;
-  }
-
-  .draft-field--row-two-notes {
-    grid-column: span 4;
-  }
-}
-
 @media (max-width: 767px) {
   .draft-information-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3228,17 +3362,14 @@ function formatSavedTime(value) {
 
   .draft-field--row-one-customer,
   .draft-field--recipient,
+  .draft-field--staff,
   .draft-list-meta,
   .draft-notes-area,
   .draft-field--row-two-notes {
     grid-column: span 2;
   }
 
-  .draft-list-meta { grid-row: 3; }
-  .draft-notes-area { grid-row: 4; }
-  .draft-field--recipient { grid-row: 5; }
-  .draft-field--row-two-date,
-  .draft-field--row-two-time { grid-row: 6; }
+  .draft-list-meta--draft { width: 100%; }
 
   .draft-field--row-one-date,
   .draft-field--row-one-time,

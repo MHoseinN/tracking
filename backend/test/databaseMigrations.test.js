@@ -3,6 +3,8 @@ const test = require('node:test');
 const Database = require('better-sqlite3');
 const { runMigrations } = require('../src/db/migrations');
 const { createReportService } = require('../src/services/reportService');
+const permanentInvoiceNumbersMigration = require('../src/db/migrations/018-permanent-invoice-numbers');
+const { nextInvoiceNumber } = require('../src/services/workflowNumberingService');
 
 function createLegacyDatabase({ includeLegacyInvoice = true } = {}) {
   const db = new Database(':memory:');
@@ -123,7 +125,7 @@ test('migrates legacy data and is idempotent', () => {
 
     assert.equal(
       db.prepare('SELECT COUNT(*) AS count FROM schema_migrations').get().count,
-      17
+      20
     );
     assert.equal(db.prepare('SELECT role FROM users WHERE id = 1').get().role, 'MANAGER');
     assert.equal(db.prepare("SELECT COUNT(*) AS count FROM pragma_table_info('users') WHERE name = 'phone'").get().count, 1);
@@ -185,7 +187,7 @@ test('migrates legacy data and is idempotent', () => {
     assert.ok(convertedList);
     assert.match(convertedList.list_number, /^05\d{4}$/);
     assert.equal(convertedList.status, 'COMPLETED');
-    assert.equal(convertedList.invoice_status, 'ISSUED');
+    assert.equal(convertedList.invoice_status, 'NONE');
     assert.equal(convertedList.invoice_send_status, 'SENT');
     assert.equal(convertedList.settlement_status, 'PAID');
     assert.equal(db.prepare('SELECT COUNT(*) count FROM delivery_list_items WHERE delivery_list_id = ?').get(convertedList.id).count, 1);
@@ -204,6 +206,37 @@ test('migrates legacy data and is idempotent', () => {
   } finally {
     db.close();
   }
+});
+
+test('invoice numbers stay reserved after soft deletion', () => {
+  const db = new Database(':memory:');
+  try {
+    db.exec(`
+      CREATE TABLE invoices (id INTEGER PRIMARY KEY, invoice_number TEXT, deleted_at TEXT);
+      CREATE UNIQUE INDEX ux_invoices_number ON invoices(invoice_number)
+        WHERE invoice_number IS NOT NULL AND deleted_at IS NULL;
+      INSERT INTO invoices VALUES (1, '4051000', '2026-12-23');
+      INSERT INTO invoices VALUES (2, '4051001', NULL);
+    `);
+    permanentInvoiceNumbersMigration.up(db);
+    assert.equal(nextInvoiceNumber(db, '2026-12-24T00:00:00Z'), '4051002');
+    assert.throws(() => db.prepare('INSERT INTO invoices VALUES (3, ?, NULL)').run('4051000'), /UNIQUE constraint failed/);
+  } finally { db.close(); }
+});
+
+test('invoice-number migration rejects historical duplicates without changing the old index', () => {
+  const db = new Database(':memory:');
+  try {
+    db.exec(`
+      CREATE TABLE invoices (id INTEGER PRIMARY KEY, invoice_number TEXT, deleted_at TEXT);
+      CREATE UNIQUE INDEX ux_invoices_number ON invoices(invoice_number)
+        WHERE invoice_number IS NOT NULL AND deleted_at IS NULL;
+      INSERT INTO invoices VALUES (1, '4051000', '2026-12-23');
+      INSERT INTO invoices VALUES (2, '4051000', NULL);
+    `);
+    assert.throws(() => permanentInvoiceNumbersMigration.up(db), /تکراری/);
+    assert.match(db.prepare("SELECT sql FROM sqlite_master WHERE name = 'ux_invoices_number'").get().sql, /deleted_at IS NULL/);
+  } finally { db.close(); }
 });
 
 test('customer financial status uses outstanding invoices and removes the retired manual status', () => {

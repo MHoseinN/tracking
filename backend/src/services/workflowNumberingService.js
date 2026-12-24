@@ -15,14 +15,11 @@ function getPersianYear(dateValue) {
 function nextNumber(db, table, column, prefixLength, dateValue) {
   const year = String(getPersianYear(dateValue));
   const prefix = year.slice(-prefixLength);
-  // Delivery-list numbers remain permanently unique, even after a list is
-  // archived.  Excluding archived rows here could therefore generate a number
-  // that still exists and make finalization fail with SQLITE_CONSTRAINT_UNIQUE.
-  const activeCondition = table === 'delivery_lists' ? '1 = 1' : 'deleted_at IS NULL';
+  // Both list and invoice numbers remain reserved after archival or deletion.
   const rows = db.prepare(`
     SELECT ${column} AS number
     FROM ${table}
-    WHERE ${column} IS NOT NULL AND ${activeCondition}
+    WHERE ${column} IS NOT NULL
   `).all();
   const lastSequence = rows.reduce((maximum, row) => {
     const value = String(row.number || '');

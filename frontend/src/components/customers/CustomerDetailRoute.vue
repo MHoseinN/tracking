@@ -405,7 +405,7 @@ async function handleInvoiceSend(payload) {
 async function handleEitaaUpdated(result) {
   sendInvoice.value = result.invoice;
   await deliveryListStore.fetchLists({ silent: true });
-  toast.success(result.invoice.send_status === 'SENT' ? 'ارسال فاکتور تأیید شد' : 'نتیجه ارسال ثبت شد');
+  toast.success(result.invoice.eitaa_issued_at ? 'صدور فاکتور در ایتا تأیید شد' : 'نتیجه ارسال به ایتا ثبت شد');
 }
 
 async function confirmResetInvoiceSend() {
@@ -480,7 +480,7 @@ function toggleListSort(key) {
 function sortIcon(key) { return listSorts[key] === 'desc' ? '↓' : '↑'; }
 function sortAriaValue(key) { return listSorts[key] === 'desc' ? 'descending' : 'ascending'; }
 function hasInvoice(list) { return hasIssuedInvoice(list); }
-function hasIssuedInvoice(list) { return ['PARTIALLY_ISSUED', 'ISSUED'].includes(list.invoice_status); }
+function hasIssuedInvoice(list) { return Number(list.issued_invoice_count || 0) > 0; }
 function displayListNumber(list) {
   if (list.list_number) return list.list_number;
   return list.status === 'DRAFT' ? `پیش‌نویس ${formatNumber(list.id)}` : `سابقه ${formatNumber(list.id)}`;

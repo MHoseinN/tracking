@@ -499,7 +499,7 @@ async function handleInvoiceSend(payload) {
 async function handleEitaaUpdated(result) {
   sendInvoice.value = result.invoice;
   await draftStore.fetchLists({ silent: true });
-  toast.success(result.invoice.send_status === 'SENT' ? 'ارسال فاکتور تأیید شد' : 'نتیجه ارسال ثبت شد');
+  toast.success(result.invoice.eitaa_issued_at ? 'صدور فاکتور در ایتا تأیید شد' : 'نتیجه ارسال به ایتا ثبت شد');
 }
 
 async function confirmResetInvoiceSend() {
@@ -564,7 +564,7 @@ function formatCurrency(value) {
 }
 
 function hasIssuedInvoice(list) {
-  return ['PARTIALLY_ISSUED', 'ISSUED'].includes(list.invoice_status);
+  return Number(list.issued_invoice_count || 0) > 0;
 }
 
 function formatDate(value) {

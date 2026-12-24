@@ -254,6 +254,7 @@ function createDatabase() {
   require('../src/db/migrations/014-eitaa-invoice-dispatches').up(db);
   require('../src/db/migrations/015-eitaa-dispatch-error').up(db);
   require('../src/db/migrations/016-delivery-recipient').up(db);
+  require('../src/db/migrations/020-separate-eitaa-issuance').up(db);
   return db;
 }
 
@@ -786,7 +787,7 @@ test('marks damage for follow-up and requires reasons for issues and day overrid
       delivered_at: '2026-08-24T18:00:00+03:30',
       expected_return_at: '2026-08-27T11:00:00+03:30',
       items: []
-    }, 1), /سابقه برگشت یا خسارت/);
+    }, 1), /سابقه خسارت/);
   } finally {
     db.close();
   }
@@ -836,6 +837,78 @@ test('preserves migrated legacy items when other completed-list fields are edite
   } finally {
     db.close();
   }
+});
+
+test('removes a mistaken returned item after deleting its sent invoice', () => {
+  const db = createDatabase();
+  try {
+    const lists = createDeliveryListDraftService(db);
+    const invoices = createDeliveryInvoiceService(db);
+    const draft = lists.createDraft(1);
+    const saved = lists.saveDraft(draft.id, {
+      version: draft.version, customer_id: 1,
+      delivered_at: '2026-08-24T18:00:00+03:30',
+      expected_return_at: '2026-08-26T11:00:00+03:30',
+      items: [{ product_id: 1, daily_price_toman: 1500000, delivered_quantity: 1 }]
+    });
+    const delivered = lists.finalizeDraft(draft.id, saved.version, 1);
+    lists.recordReturn(draft.id, {
+      returned_at: '2026-08-26T11:00:00+03:30',
+      items: [{ delivery_list_item_id: delivered.items[0].id, healthy_quantity: 1 }]
+    }, 1);
+    const invoice = invoices.issueInvoice(draft.id, { lines: invoices.getPreview(draft.id).lines }, 1);
+    assert.doesNotMatch(createEitaaInvoiceService(db).preview(draft.id, invoice.id).text, /1 عدد/);
+    createEitaaInvoiceService(db).confirmManual(draft.id, invoice.id, 1);
+    assert.equal(lists.getList(draft.id).invoice_status, 'ISSUED');
+    assert.equal(lists.getList(draft.id).invoice_send_status, 'NOT_SENT');
+    invoices.updateSendStatus(draft.id, invoice.id, { send_status: 'SENT', channel: 'EITA' }, 1);
+    assert.throws(() => lists.saveDraft(draft.id, {
+      version: lists.getList(draft.id).version, customer_id: 1,
+      delivered_at: delivered.delivered_at, expected_return_at: delivered.expected_return_at,
+      items: []
+    }, 1), /فاکتور فعال/);
+    invoices.deleteInvoice(draft.id, invoice.id, 1);
+    const beforeRemoval = lists.getList(draft.id);
+    const corrected = lists.saveDraft(draft.id, {
+      version: beforeRemoval.version, customer_id: 1,
+      delivered_at: beforeRemoval.delivered_at,
+      expected_return_at: beforeRemoval.expected_return_at, items: []
+    }, 1);
+    assert.equal(corrected.items.length, 0);
+    assert.equal(corrected.return_events.length, 0);
+    assert.equal(corrected.invoices.length, 0);
+    assert.equal(corrected.invoice_status, 'NONE');
+    assert.ok(corrected.activity_history.some((entry) => entry.action === 'DELETE_INVOICE'));
+  } finally { db.close(); }
+});
+
+test('migrates a former manual Eitaa confirmation from customer-send status to issuance', () => {
+  const db = createDatabase();
+  try {
+    const lists = createDeliveryListDraftService(db);
+    const invoices = createDeliveryInvoiceService(db);
+    const draft = lists.createDraft(1);
+    const saved = lists.saveDraft(draft.id, {
+      version: draft.version, customer_id: 1,
+      delivered_at: '2026-08-24T18:00:00+03:30',
+      expected_return_at: '2026-08-26T11:00:00+03:30',
+      items: [{ product_id: 1, daily_price_toman: 1500000, delivered_quantity: 1 }]
+    });
+    const delivered = lists.finalizeDraft(draft.id, saved.version, 1);
+    lists.recordReturn(draft.id, {
+      returned_at: '2026-08-26T11:00:00+03:30',
+      items: [{ delivery_list_item_id: delivered.items[0].id, healthy_quantity: 1 }]
+    }, 1);
+    const invoice = invoices.issueInvoice(draft.id, { lines: invoices.getPreview(draft.id).lines }, 1);
+    invoices.updateSendStatus(draft.id, invoice.id, {
+      send_status: 'SENT', channel: 'EITA', notes: 'ارسال دستی در گروه ایتا تأیید شد'
+    }, 1);
+    require('../src/db/migrations/020-separate-eitaa-issuance').up(db);
+    const corrected = lists.getList(draft.id);
+    assert.equal(corrected.invoice_status, 'ISSUED');
+    assert.equal(corrected.invoice_send_status, 'NOT_SENT');
+    assert.ok(corrected.invoices[0].eitaa_issued_at);
+  } finally { db.close(); }
 });
 
 test('manager can update collection identity and the cutoff used by new lists', () => {
@@ -944,7 +1017,7 @@ test('issues a primary invoice for returned items and a supplement after the rem
     assert.equal(primary.invoice_number, '4051000');
     assert.equal(primary.invoice_type, 'PRIMARY');
     assert.equal(primary.final_amount_toman, 1440000);
-    assert.equal(listService.getList(draft.id).invoice_status, 'PARTIALLY_ISSUED');
+    assert.equal(listService.getList(draft.id).invoice_status, 'NONE');
     assert.equal(invoiceService.getPreview(draft.id).lines.length, 0);
     assert.equal(listService.listDeliveryLists().find((list) => list.id === draft.id).pending_invoice_item_count, 0);
 
@@ -981,6 +1054,9 @@ test('issues a primary invoice for returned items and a supplement after the rem
     assert.equal(sentPrimary.send_logs[0].channel, 'EITA');
     assert.equal(sentPrimary.send_logs[0].sent_by_name, 'مدیر');
     assert.equal(listService.getList(draft.id).invoice_send_status, 'SENT');
+    assert.equal(listService.getList(draft.id).invoice_status, 'NONE');
+    createEitaaInvoiceService(db).confirmManual(draft.id, primary.id, 1);
+    assert.equal(listService.getList(draft.id).invoice_status, 'PARTIALLY_ISSUED');
 
     const history = listService.getList(draft.id).activity_history;
     for (const action of ['FINALIZE_DELIVERY', 'RECORD_RETURN', 'ISSUE_INVOICE', 'UPDATE_INVOICE', 'MARK_INVOICE_SENT']) {
@@ -1016,6 +1092,9 @@ test('issues a primary invoice for returned items and a supplement after the rem
       send_status: 'SENT', channel: 'EITA'
     }, 1);
     assert.equal(listService.getList(draft.id).invoice_send_status, 'SENT');
+    assert.equal(listService.getList(draft.id).invoice_status, 'PARTIALLY_ISSUED');
+    createEitaaInvoiceService(db).confirmManual(draft.id, supplement.id, 1);
+    assert.equal(listService.getList(draft.id).invoice_status, 'ISSUED');
     const resetPrimary = invoiceService.updateSendStatus(draft.id, primary.id, {
       send_status: 'NOT_SENT', notes: 'نیاز به ارسال مجدد'
     }, 1);
@@ -1301,6 +1380,7 @@ test('generates a downloadable Persian PDF for an issued workflow invoice', asyn
     assert.equal(result.data.invoice.parent_invoice_number, null);
     const eitaa = createEitaaInvoiceService(db);
     const preview = eitaa.preview(draft.id, invoice.id);
+    assert.match(preview.text, /2 عدد/);
     assert.match(preview.text, /تجهیزات/);
     assert.match(preview.text, /تومان/);
     assert.match(preview.text, /آقای/);
@@ -1341,12 +1421,13 @@ test('generates a downloadable Persian PDF for an issued workflow invoice', asyn
       assert.equal(sent.dispatch.status, 'AWAITING_CONFIRMATION');
       assert.equal(invoiceService.getInvoice(draft.id, invoice.id).send_status, 'NOT_SENT');
       const confirmed = eitaa.confirm(draft.id, invoice.id, true, 1);
-      assert.equal(confirmed.invoice.send_status, 'SENT');
+      assert.equal(confirmed.invoice.send_status, 'NOT_SENT');
+      assert.ok(confirmed.invoice.eitaa_issued_at);
       assert.equal(confirmed.dispatch.status, 'CONFIRMED');
       const actions = createDeliveryListDraftService(db).getList(draft.id).activity_history.map((entry) => entry.action);
       assert.ok(actions.includes('EITAA_SEND_ATTEMPT'));
       assert.ok(actions.includes('EITAA_SEND_REJECTED'));
-      assert.ok(actions.includes('MARK_INVOICE_SENT'));
+      assert.ok(actions.includes('CONFIRM_EITAA_ISSUE'));
     } finally {
       globalThis.fetch = originalFetch;
       if (originalToken === undefined) delete process.env.EITAAYAR_TOKEN;

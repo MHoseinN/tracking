@@ -40,6 +40,31 @@ function recalculateInvoiceSendStatus(db, listId) {
     SET invoice_send_status = ?, updated_at = CURRENT_TIMESTAMP
     WHERE id = ?
   `).run(status, listId);
+  recalculateInvoiceStatus(db, listId);
+  return status;
+}
+
+function recalculateInvoiceStatus(db, listId) {
+  const counts = db.prepare(`SELECT COUNT(*) AS total,
+    SUM(CASE WHEN eitaa_issued_at IS NOT NULL THEN 1 ELSE 0 END) AS eitaa_issued
+    FROM invoices WHERE delivery_list_id = ? AND status = 'ISSUED' AND deleted_at IS NULL`).get(listId);
+  const remaining = db.prepare(`SELECT COALESCE(SUM(delivered_quantity - COALESCE((
+    SELECT SUM(healthy_quantity + damaged_quantity) FROM return_event_items
+    WHERE delivery_list_item_id = delivery_list_items.id AND deleted_at IS NULL), 0)), 0) AS quantity
+    FROM delivery_list_items WHERE delivery_list_id = ? AND deleted_at IS NULL`).get(listId);
+  const pending = db.prepare(`SELECT COUNT(*) AS count FROM return_event_items rei
+    JOIN return_events re ON re.id = rei.return_event_id AND re.deleted_at IS NULL
+    JOIN delivery_list_items dli ON dli.id = rei.delivery_list_item_id AND dli.deleted_at IS NULL
+    WHERE dli.delivery_list_id = ? AND rei.deleted_at IS NULL AND rei.invoice_excluded_at IS NULL
+      AND NOT EXISTS (SELECT 1 FROM invoice_lines il WHERE il.return_event_item_id = rei.id
+        AND il.line_type = 'RENTAL' AND il.deleted_at IS NULL)`).get(listId);
+  const total = Number(counts.total) || 0;
+  const issuedInEitaa = Number(counts.eitaa_issued) || 0;
+  const status = issuedInEitaa === 0 ? 'NONE'
+    : issuedInEitaa === total && Number(remaining.quantity) === 0 && Number(pending.count) === 0
+      ? 'ISSUED' : 'PARTIALLY_ISSUED';
+  db.prepare(`UPDATE delivery_lists SET invoice_status = ?, updated_at = CURRENT_TIMESTAMP
+    WHERE id = ?`).run(status, listId);
   return status;
 }
 
@@ -179,7 +204,7 @@ function createDeliveryInvoiceService(db) {
     getList(listId);
     const invoice = db.prepare(`
       SELECT id, delivery_list_id, parent_invoice_id, invoice_number, invoice_type,
-             status, settlement_status, send_status, notes, subtotal_toman,
+             status, settlement_status, send_status, eitaa_issued_at, notes, subtotal_toman,
              extra_charges_toman, discount_percent_basis_points,
              discount_amount_toman, rounding_adjustment_toman, final_amount_toman,
              issued_at, issued_by_user_id, version
@@ -355,7 +380,7 @@ function createDeliveryInvoiceService(db) {
         SET price = ?, notes = ?, subtotal_toman = ?, extra_charges_toman = ?,
             discount_percent_basis_points = ?, discount_amount_toman = ?,
             rounding_adjustment_toman = ?, final_amount_toman = ?,
-            send_status = 'NOT_SENT', updated_at = CURRENT_TIMESTAMP,
+            send_status = 'NOT_SENT', eitaa_issued_at = NULL, updated_at = CURRENT_TIMESTAMP,
             version = version + 1
         WHERE id = ?
       `).run(finalAmount, textOrNull(payload.notes), subtotal, extraCharges,
@@ -436,6 +461,44 @@ function createDeliveryInvoiceService(db) {
       );
     })();
     return getInvoice(listId, invoiceId);
+  }
+
+  function deleteInvoice(listId, invoiceId, actorUserId) {
+    const invoice = getInvoice(listId, invoiceId);
+    if (db.prepare(`SELECT 1 FROM eitaa_invoice_dispatches WHERE invoice_id = ?
+      AND status IN ('SENDING', 'AWAITING_CONFIRMATION', 'UNCERTAIN') LIMIT 1`).get(invoice.id)) {
+      throw new DeliveryListDraftError('ابتدا نتیجه ارسال در ایتا را تأیید کنید', 409);
+    }
+    if (invoice.edit_locked) {
+      throw new DeliveryListDraftError('ابتدا پرداخت‌های این فاکتور را باطل کنید', 409);
+    }
+    if (db.prepare(`SELECT 1 FROM payments WHERE invoice_id = ? AND voided_at IS NULL LIMIT 1`).get(invoice.id)) {
+      throw new DeliveryListDraftError('ابتدا پرداخت‌های این فاکتور را باطل کنید', 409);
+    }
+    if (db.prepare(`SELECT 1 FROM invoices WHERE parent_invoice_id = ? AND deleted_at IS NULL LIMIT 1`).get(invoice.id)) {
+      throw new DeliveryListDraftError('ابتدا فاکتورهای تکمیلی این فاکتور را حذف کنید', 409);
+    }
+    if (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'damaged_assets'").get()
+      && db.prepare('SELECT 1 FROM damaged_assets WHERE invoice_id = ? LIMIT 1').get(invoice.id)) {
+      throw new DeliveryListDraftError('این فاکتور به سابقه خسارت متصل است و ابتدا باید آن سابقه بررسی شود', 409);
+    }
+    db.transaction(() => {
+      db.prepare(`UPDATE invoices SET deleted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP,
+        version = version + 1 WHERE id = ? AND deleted_at IS NULL`).run(invoice.id);
+      db.prepare(`UPDATE invoice_lines SET deleted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+        WHERE invoice_id = ? AND deleted_at IS NULL`).run(invoice.id);
+      db.prepare(`UPDATE invoice_adjustments SET deleted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+        WHERE invoice_id = ? AND deleted_at IS NULL`).run(invoice.id);
+      recalculateSettlementStatus(db, Number(listId));
+      recalculateInvoiceSendStatus(db, Number(listId));
+      db.prepare(`INSERT INTO audit_logs (actor_user_id, entity_type, entity_id, action,
+        before_json, after_json, metadata_json) VALUES (?, 'INVOICE', ?, 'DELETE_INVOICE', ?, ?, ?)`)
+        .run(actorUserId, String(invoice.id), JSON.stringify({
+          invoice_number: invoice.invoice_number, final_amount_toman: invoice.final_amount_toman,
+          send_status: invoice.send_status, lines: invoice.lines
+        }), JSON.stringify({ deleted: true }), JSON.stringify({ delivery_list_id: Number(listId) }));
+    })();
+    return { id: Number(invoice.id), deleted: true };
   }
 
   function issueInvoice(listId, payload = {}, actorUserId) {
@@ -543,23 +606,7 @@ function createDeliveryInvoiceService(db) {
         invoiceId, 'ROUNDING', 'رند کردن مبلغ به پایین', null, rounding, adjustmentOrder++
       );
 
-      const remaining = db.prepare(`
-        SELECT COALESCE(SUM(delivery_list_items.delivered_quantity), 0) -
-          COALESCE(SUM((SELECT SUM(return_event_items.healthy_quantity
-            + return_event_items.damaged_quantity)
-            FROM return_event_items
-            WHERE return_event_items.delivery_list_item_id = delivery_list_items.id
-              AND return_event_items.deleted_at IS NULL)), 0) AS quantity
-        FROM delivery_list_items
-        WHERE delivery_list_items.delivery_list_id = ?
-          AND delivery_list_items.deleted_at IS NULL
-      `).get(list.id);
-      const nextStatus = Number(remaining.quantity) > 0 ? 'PARTIALLY_ISSUED' : 'ISSUED';
-      db.prepare(`
-        UPDATE delivery_lists
-        SET invoice_status = ?, updated_at = CURRENT_TIMESTAMP, version = version + 1
-        WHERE id = ?
-      `).run(nextStatus, list.id);
+      db.prepare(`UPDATE delivery_lists SET version = version + 1 WHERE id = ?`).run(list.id);
       recalculateSettlementStatus(db, list.id);
       recalculateInvoiceSendStatus(db, list.id);
       db.prepare(`
@@ -581,7 +628,7 @@ function createDeliveryInvoiceService(db) {
     `).get(invoiceId);
   }
 
-  return { getPreview, excludeReturnItems, issueInvoice, getInvoice, updateInvoice, updateSendStatus };
+  return { getPreview, excludeReturnItems, issueInvoice, getInvoice, updateInvoice, deleteInvoice, updateSendStatus };
 }
 
 module.exports = { createDeliveryInvoiceService, recalculateInvoiceSendStatus };

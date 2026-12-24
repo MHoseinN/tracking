@@ -241,6 +241,17 @@ export const useDeliveryListStore = defineStore('deliveryLists', {
         this.saving = false;
       }
     },
+    async deleteInvoice(id, invoiceId) {
+      this.saving = true;
+      try {
+        const response = (await deliveryListService.deleteInvoice(id, invoiceId)).data;
+        this.currentDraft = response.list;
+        replaceDraft(this.lists, response.list);
+        return { success: true, data: response };
+      } catch (error) {
+        return { success: false, message: getApiErrorMessage(error, 'حذف فاکتور انجام نشد') };
+      } finally { this.saving = false; }
+    },
 
     async updateInvoiceSendStatus(id, invoiceId, payload) {
       this.saving = true;
