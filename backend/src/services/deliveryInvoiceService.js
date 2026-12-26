@@ -262,7 +262,7 @@ function createDeliveryInvoiceService(db) {
     if (!['SENT', 'NOT_SENT'].includes(nextStatus)) {
       throw new DeliveryListDraftError('وضعیت ارسال فاکتور نامعتبر است');
     }
-    const allowedChannels = new Set(['EITA', 'PRINT', 'MANUAL', 'OTHER']);
+    const allowedChannels = new Set(['EITA', 'BALE', 'WHATSAPP', 'TELEGRAM', 'PRINT', 'MANUAL', 'OTHER']);
     const channel = String(payload.channel || (nextStatus === 'SENT' ? 'EITA' : 'MANUAL')).toUpperCase();
     if (!allowedChannels.has(channel)) throw new DeliveryListDraftError('روش ارسال فاکتور نامعتبر است');
     const sentDate = payload.sent_at ? new Date(payload.sent_at) : new Date();
@@ -311,6 +311,10 @@ function createDeliveryInvoiceService(db) {
     const existing = getInvoice(listId, invoiceId);
     if (existing.edit_locked) {
       throw new DeliveryListDraftError('فاکتور تسویه‌شده قابل ویرایش نیست', 409);
+    }
+    if (db.prepare(`SELECT 1 FROM eitaa_invoice_dispatches
+      WHERE invoice_id = ? AND status IN ('SENDING', 'AWAITING_CONFIRMATION', 'UNCERTAIN') LIMIT 1`).get(existing.id)) {
+      throw new DeliveryListDraftError('ابتدا نتیجه ارسال قبلی فاکتور را در ایتا بررسی و تأیید کنید', 409);
     }
     if (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'damaged_assets'").get()
       && db.prepare('SELECT 1 FROM damaged_assets WHERE invoice_id = ? LIMIT 1').get(existing.id)) {

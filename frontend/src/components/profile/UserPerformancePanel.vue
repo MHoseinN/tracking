@@ -38,7 +38,7 @@
           </label>
           <label v-if="filters.mode === 'day'" class="performance-filter-field app-filter-field">
             <span class="app-filter-label">تاریخ</span>
-            <JalaliDatePicker v-model="filters.day" input-class="app-filter-control !h-11" />
+            <JalaliDatePicker v-model="filters.day" input-class="app-filter-control" />
           </label>
           <template v-if="filters.mode === 'month'">
             <label class="performance-filter-field app-filter-field"><span class="app-filter-label">ماه</span>
@@ -54,10 +54,10 @@
           </label>
           <template v-if="filters.mode === 'range'">
             <label class="performance-filter-field app-filter-field"><span class="app-filter-label">از تاریخ</span>
-              <JalaliDatePicker v-model="filters.from" input-class="app-filter-control !h-11" />
+              <JalaliDatePicker v-model="filters.from" input-class="app-filter-control" />
             </label>
             <label class="performance-filter-field app-filter-field"><span class="app-filter-label">تا تاریخ</span>
-              <JalaliDatePicker v-model="filters.to" input-class="app-filter-control !h-11" />
+              <JalaliDatePicker v-model="filters.to" input-class="app-filter-control" />
             </label>
           </template>
         </template>
@@ -329,6 +329,21 @@ function formatNumber(value) { return Math.round(Number(value) || 0).toLocaleStr
 .performance-filter-field--wide {
   width: 14rem;
   flex-basis: 14rem;
+}
+
+.performance-controls :deep(.app-filter-control),
+.performance-controls :deep(.jalali-picker__input) {
+  height: 2.25rem;
+  min-height: 2.25rem;
+  font-size: .75rem;
+}
+.performance-controls :deep(.app-filter-control) { padding-inline: .55rem; }
+.performance-controls :deep(.jalali-picker__input) { padding-inline: 1.65rem; }
+
+@media (min-width: 1024px) {
+  .performance-controls { flex-wrap: nowrap; gap: .5rem; }
+  .performance-filter-field,
+  .performance-filter-field--wide { min-width: 0; }
 }
 
 .user-performance-panel--profile .performance-toolbar {

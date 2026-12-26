@@ -1,7 +1,22 @@
-const { getInvoicePdfData } = require('./invoicePdfService');
-const { createInvoiceImageService } = require('./invoiceImageService');
+const { getInvoicePdfData, createInvoicePdfService } = require('./invoicePdfService');
 const { createDeliveryInvoiceService } = require('./deliveryInvoiceService');
 const { DeliveryListDraftError } = require('./deliveryListDraftService');
+const { rasterizeInvoicePdf } = require('./invoiceRasterService');
+
+const FILE_TYPES = {
+  PDF: { mime: 'application/pdf', extension: 'pdf' },
+  PNG: { mime: 'image/png', extension: 'png' },
+  JPEG: { mime: 'image/jpeg', extension: 'jpg' }
+};
+
+function fileCaption(invoice, salutation) {
+  return [
+    `🧾 فاکتور ${salutation === 'MS' ? 'خانم' : 'آقای'} «${invoice.customer_name || 'مشتری'}»`,
+    `📅 تاریخ ${persianDate(invoice.delivered_at)}`,
+    `🔖 شماره فاکتور: ${invoice.invoice_number || '—'}`,
+    `🧮 ${money(invoice.final_amount_toman)} تومان`
+  ].join('\n');
+}
 
 function persianDate(value) {
   const date = new Date(value);
@@ -31,7 +46,7 @@ function invoiceContent(db, listId, invoiceId, salutation = 'MR') {
   const text = [
     `🧾 تجهیزات ${salutation === 'MS' ? 'خانم' : 'آقای'} «${customer}»`,
     `📅 تاریخ ${persianDate(invoice.issued_at)}${daysText}`,
-    `🔖 شماره لیست: ${invoice.list_number || '—'}`,
+    `🔖 شماره فاکتور: ${invoice.invoice_number || '—'}`,
     '',
     `🎬 ${[...items, ...extras].join(' + ') || 'اقلام فاکتور'}`,
     '',
@@ -61,7 +76,7 @@ async function callEitaa(method, fields, file) {
   const form = new FormData();
   form.set('chat_id', chatId);
   for (const [key, value] of Object.entries(fields)) form.set(key, value);
-  if (file) form.set('file', new Blob([file], { type: 'image/png' }), 'invoice.png');
+  if (file) form.set('file', new Blob([file.buffer], { type: file.mime }), file.filename);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 20000);
   try {
@@ -82,36 +97,46 @@ async function callEitaa(method, fields, file) {
 
 function createEitaaInvoiceService(db) {
   const invoices = createDeliveryInvoiceService(db);
-  const images = createInvoiceImageService(db);
+  const pdf = createInvoicePdfService(db);
 
   function preview(listId, invoiceId, salutation = 'MR') {
     const content = invoiceContent(db, listId, invoiceId, salutation);
-    return { text: content.text, dispatch: latestDispatch(db, invoiceId) };
+    return { text: content.text, caption: fileCaption(content.invoice, salutation), dispatch: latestDispatch(db, invoiceId) };
   }
 
-  async function send(listId, invoiceId, format, actorUserId, salutation = 'MR', editedText) {
+  async function invoiceFile(listId, invoiceId, fileFormat = 'PDF') {
+    const type = FILE_TYPES[fileFormat];
+    if (!type) throw new DeliveryListDraftError('قالب فایل فاکتور نامعتبر است', 400);
+    const result = await pdf.generate(listId, invoiceId);
+    const buffer = fileFormat === 'PDF' ? result.buffer : await rasterizeInvoicePdf(result.buffer, fileFormat);
+    return { buffer, mime: type.mime,
+      filename: result.filename.replace(/\.pdf$/i, `.${type.extension}`) };
+  }
+
+  async function send(listId, invoiceId, format, actorUserId, salutation = 'MR', editedText, fileFormat = 'PDF') {
     if (!['TEXT', 'IMAGE'].includes(format)) throw new DeliveryListDraftError('قالب فاکتور نامعتبر است', 400);
+    const hasFile = format !== 'TEXT';
+    const hasText = format !== 'IMAGE';
+    if (hasFile && !FILE_TYPES[fileFormat]) throw new DeliveryListDraftError('قالب فایل فاکتور نامعتبر است', 400);
     if (!process.env.EITAAYAR_TOKEN?.trim() || !process.env.EITAAYAR_CHAT_ID?.trim()) {
       throw new DeliveryListDraftError('توکن یا شناسه گروه ایتا در تنظیمات سرور ثبت نشده است', 503);
     }
     const content = invoiceContent(db, listId, invoiceId, salutation);
-    const messageText = format === 'TEXT' && editedText !== undefined ? String(editedText) : content.text;
-    if (format === 'TEXT' && (!messageText.trim() || messageText.length > 3900)) {
+    const messageText = hasText && editedText !== undefined ? String(editedText) : content.text;
+    if (hasText && (!messageText.trim() || messageText.length > 3900)) {
       throw new DeliveryListDraftError('متن پیام باید بین ۱ تا ۳۹۰۰ نویسه باشد', 400);
-    }
-    if (invoices.getInvoice(listId, invoiceId).eitaa_issued_at) {
-      throw new DeliveryListDraftError('صدور این فاکتور قبلاً تأیید شده است', 409);
     }
     const previous = latestDispatch(db, invoiceId);
     if (previous && ['SENDING', 'AWAITING_CONFIRMATION', 'UNCERTAIN'].includes(previous.status)) {
       throw new DeliveryListDraftError('ابتدا نتیجه ارسال قبلی را در گروه بررسی و تأیید کنید', 409);
     }
-    const file = format === 'IMAGE' ? await images.generate(listId, invoiceId) : null;
+    // IMAGE is the persisted legacy dispatch key for file attachments.
+    const file = hasFile ? await invoiceFile(listId, invoiceId, fileFormat) : null;
     let row;
     try {
       row = db.prepare(`INSERT INTO eitaa_invoice_dispatches
         (invoice_id, format, status, created_by_user_id)
-        VALUES (?, ?, 'SENDING', ?)`).run(invoiceId, format, actorUserId);
+        VALUES (?, ?, 'SENDING', ?)`).run(invoiceId, hasFile ? 'IMAGE' : 'TEXT', actorUserId);
     } catch (error) {
       if (error.code?.startsWith('SQLITE_CONSTRAINT')) {
         throw new DeliveryListDraftError('ابتدا نتیجه ارسال قبلی را در گروه بررسی و تأیید کنید', 409);
@@ -121,8 +146,11 @@ function createEitaaInvoiceService(db) {
     let result;
     let status;
     try {
-      result = await callEitaa(format === 'TEXT' ? 'sendMessage' : 'sendFile',
-        format === 'TEXT' ? { text: messageText } : { caption: `فاکتور ${content.invoice.invoice_number}` }, file);
+      if (hasFile) {
+        result = await callEitaa('sendFile', { caption: fileCaption(content.invoice, salutation) }, file);
+      } else {
+        result = await callEitaa('sendMessage', { text: messageText });
+      }
       status = result.accepted ? 'AWAITING_CONFIRMATION' : (result.uncertain ? 'UNCERTAIN' : 'FAILED');
     } catch (error) {
       status = 'UNCERTAIN';
@@ -133,7 +161,7 @@ function createEitaaInvoiceService(db) {
     db.prepare(`INSERT INTO audit_logs
       (actor_user_id, entity_type, entity_id, action, after_json, metadata_json)
       VALUES (?, 'INVOICE', ?, 'EITAA_SEND_ATTEMPT', ?, ?)`)
-      .run(actorUserId, String(invoiceId), JSON.stringify({ status, format }),
+      .run(actorUserId, String(invoiceId), JSON.stringify({ status, format, ...(file ? { file_format: fileFormat } : {}) }),
         JSON.stringify({ delivery_list_id: Number(listId), dispatch_id: Number(row.lastInsertRowid) }));
     return { dispatch: latestDispatch(db, invoiceId), error: result?.error || null,
       invoice_id: Number(invoiceId), list_id: Number(listId) };
@@ -164,13 +192,13 @@ function createEitaaInvoiceService(db) {
   }
 
   function markIssued(listId, invoice, actorUserId, method) {
-    if (invoice.eitaa_issued_at) throw new DeliveryListDraftError('صدور این فاکتور قبلاً تأیید شده است', 409);
+    const wasIssued = Boolean(invoice.eitaa_issued_at);
     db.prepare(`UPDATE invoices SET eitaa_issued_at = CURRENT_TIMESTAMP,
       updated_at = CURRENT_TIMESTAMP, version = version + 1 WHERE id = ?`).run(invoice.id);
     require('./deliveryInvoiceService').recalculateInvoiceSendStatus(db, Number(listId));
     db.prepare(`INSERT INTO audit_logs (actor_user_id, entity_type, entity_id, action,
       after_json, metadata_json) VALUES (?, 'INVOICE', ?, 'CONFIRM_EITAA_ISSUE', ?, ?)`)
-      .run(actorUserId, String(invoice.id), JSON.stringify({ method, issued: true }),
+      .run(actorUserId, String(invoice.id), JSON.stringify({ method, issued: true, resent: wasIssued }),
         JSON.stringify({ delivery_list_id: Number(listId) }));
   }
 
@@ -188,8 +216,8 @@ function createEitaaInvoiceService(db) {
     return { invoice: invoices.getInvoice(listId, invoiceId), dispatch: latestDispatch(db, invoiceId) };
   }
 
-  return { preview, send, confirm, confirmManual,
-    imageBuffer: (listId, invoiceId) => images.generate(listId, invoiceId) };
+  return { preview, send, confirm, confirmManual, invoiceFile,
+    pdfBuffer: async (listId, invoiceId) => (await pdf.generate(listId, invoiceId)).buffer };
 }
 
 module.exports = { createEitaaInvoiceService };

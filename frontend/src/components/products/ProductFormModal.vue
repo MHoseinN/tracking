@@ -6,7 +6,7 @@
         <AppFormField for-id="product-name" label="نام محصول" :error="errors.form" required>
           <template #default="{ controlId, describedBy }"><input :id="controlId" v-model.trim="form.name"
             type="text" maxlength="255" placeholder="دوربین آلفا ۷ مارک ۴" class="app-input h-12"
-            :aria-describedby="describedBy" /></template>
+            :aria-describedby="describedBy" @input="form.name = toPersianDigits($event.target.value)" /></template>
         </AppFormField>
         <AppFormField for-id="product-price" label="قیمت یک روز (تومان)" required>
           <template #default="{ controlId }"><input :id="controlId" v-model.number="form.daily_price_toman"
@@ -44,6 +44,7 @@ import AppButton from '../ui/AppButton.vue';
 import AppFormField from '../ui/AppFormField.vue';
 import AppModal from '../ui/AppModal.vue';
 import { useFormState } from '../../composables/useFormState';
+import { toPersianDigits } from '../../utils/numberSearch';
 
 const props = defineProps({
   isOpen: { type: Boolean, default: false }, product: { type: Object, default: null },

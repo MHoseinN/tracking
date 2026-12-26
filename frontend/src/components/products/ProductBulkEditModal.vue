@@ -4,7 +4,7 @@
     body-class="max-h-[74vh] overflow-y-auto" @close="close">
     <div class="space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <input v-model.trim="search" type="search" class="app-input h-10 max-w-md"
+        <input v-model.trim="search" type="search" class="app-input h-9 max-w-md"
           placeholder="جست‌وجوی نام، تگ یا دسته‌بندی" aria-label="جست‌وجوی محصولات" />
         <strong class="text-sm text-emerald-700">{{ changedItems.length.toLocaleString('fa-IR') }} محصول تغییرکرده</strong>
       </div>
@@ -17,7 +17,7 @@
         <tr v-for="(item, index) in filteredItems" :key="item.id" class="app-table-row"
           :class="isChanged(item) ? 'bg-emerald-50/50' : ''">
           <td class="text-center">{{ (index + 1).toLocaleString('fa-IR') }}</td>
-          <td><input v-model="item.name" class="app-input h-10" maxlength="255" :aria-label="`نام ${item.originalName}`" /></td>
+          <td><input v-model="item.name" class="app-input h-10" maxlength="255" :aria-label="`نام ${item.originalName}`" @input="item.name = toPersianDigits($event.target.value)" /></td>
           <td><input v-model="item.tag" class="app-input h-10 text-left" maxlength="100" dir="ltr"
             :aria-label="`تگ ${item.originalName}`" /></td>
           <td><select v-model="item.category_id" class="app-input h-10" :aria-label="`دسته‌بندی ${item.originalName}`">
@@ -48,6 +48,7 @@ import AppButton from '../ui/AppButton.vue';
 import AppDataTable from '../ui/AppDataTable.vue';
 import AppModal from '../ui/AppModal.vue';
 import ConfirmModal from '../ConfirmModal.vue';
+import { normalizeTextDigits, toPersianDigits } from '../../utils/numberSearch';
 
 const props = defineProps({
   isOpen: { type: Boolean, default: false },
@@ -72,9 +73,9 @@ function isChanged(item) {
 const changedItems = computed(() => items.value.filter(isChanged));
 const originalItems = ref(new Map());
 const filteredItems = computed(() => {
-  const query = search.value.toLowerCase();
+  const query = normalizeTextDigits(search.value).toLowerCase();
   return items.value.filter((item) => !query || [item.name, item.tag, item.category_name]
-    .some((value) => String(value || '').toLowerCase().includes(query)));
+    .some((value) => normalizeTextDigits(value).toLowerCase().includes(query)));
 });
 
 watch(() => props.isOpen, (open) => {

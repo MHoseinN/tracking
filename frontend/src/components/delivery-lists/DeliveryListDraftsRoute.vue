@@ -6,8 +6,7 @@
     </AppRouteHeader>
     <AppTablePanel>
       <template #filters>
-        <AppFilterBar :expanded="filtersExpanded" collapsible columns-class="md:grid-cols-2 lg:grid-cols-4"
-          advanced-columns-class="md:grid-cols-2 lg:grid-cols-4" @update:expanded="filtersExpanded = $event">
+        <AppFilterBar columns-class="md:grid-cols-2 lg:grid-cols-7">
           <label class="app-filter-field">
             <span class="app-filter-label">جستجو</span>
             <input v-model.trim="searchQuery" type="search" placeholder="مشتری یا شماره لیست"
@@ -15,7 +14,7 @@
           </label>
           <label class="app-filter-field">
             <span class="app-filter-label">تاریخ تحویل</span>
-            <JalaliDatePicker v-model="deliveryDateFilter" input-class="app-filter-control !h-11" />
+            <JalaliDatePicker v-model="deliveryDateFilter" input-class="app-filter-control" />
           </label>
           <label class="app-filter-field">
             <span class="app-filter-label">وضعیت لیست</span>
@@ -24,21 +23,19 @@
           <label class="app-filter-field"><span class="app-filter-label">وضعیت ارسال</span>
             <CustomSelect v-model="sendStatusFilter" :options="sendStatusOptions" trigger-class="app-filter-control" />
           </label>
-          <template #advanced>
-            <label class="app-filter-field"><span class="app-filter-label">وضعیت فاکتور</span>
-              <CustomSelect v-model="invoiceStatusFilter" :options="invoiceStatusOptions"
-                trigger-class="app-filter-control" />
-            </label>
-            <label class="app-filter-field"><span class="app-filter-label">وضعیت تسویه</span>
-              <CustomSelect v-model="settlementStatusFilter" :options="settlementStatusOptions"
-                trigger-class="app-filter-control" />
-            </label>
-          <label class="app-filter-field"><span class="app-filter-label">جست‌وجوی مبلغ لیست / فاکتور</span>
-              <input v-model.trim="invoiceAmountFilter" type="search" inputmode="numeric" placeholder="مثلاً ۷۳۰٬۰۰۰"
-                class="app-filter-control" /></label>
-          </template>
+          <label class="app-filter-field"><span class="app-filter-label">وضعیت فاکتور</span>
+            <CustomSelect v-model="invoiceStatusFilter" :options="invoiceStatusOptions"
+              trigger-class="app-filter-control" />
+          </label>
+          <label class="app-filter-field"><span class="app-filter-label">وضعیت تسویه</span>
+            <CustomSelect v-model="settlementStatusFilter" :options="settlementStatusOptions"
+              trigger-class="app-filter-control" />
+          </label>
+          <label class="app-filter-field"><span class="app-filter-label">مبلغ لیست / فاکتور</span>
+            <input v-model.trim="invoiceAmountFilter" type="search" inputmode="numeric" placeholder="مثلاً ۷۳۰٬۰۰۰"
+              class="app-filter-control" /></label>
           <template #actions>
-            <AppButton variant="secondary" @click="clearFilters">پاک‌کردن فیلترها</AppButton>
+            <AppButton variant="secondary" size="sm" @click="clearFilters">پاک‌کردن فیلترها</AppButton>
           </template>
         </AppFilterBar>
       </template>
@@ -51,7 +48,7 @@
             <th>ردیف</th>
             <th>مشتری</th>
             <th>تاریخ تحویل</th>
-            <th>وضعیت لیست</th>
+            <th>لیست</th>
             <th>فاکتور</th>
             <th>ارسال</th>
             <th>تسویه</th>
@@ -213,7 +210,6 @@ async function createNewList() {
 }
 
 const searchQuery = ref('');
-const filtersExpanded = ref(false);
 const deliveryDateFilter = ref('');
 const listStatusFilter = ref('all');
 const invoiceStatusFilter = ref('all');

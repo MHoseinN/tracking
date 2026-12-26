@@ -33,6 +33,7 @@ import ProductCatalogList from './ProductCatalogList.vue';
 import ProductPriceVersionsModal from './ProductPriceVersionsModal.vue';
 import { useProductCatalogStore } from '../../stores/productCatalogStore';
 import { usePaginatedList } from '../../composables/usePaginatedList';
+import { normalizeTextDigits } from '../../utils/numberSearch';
 
 const router = useRouter();
 const toast = useToast();
@@ -45,10 +46,10 @@ const categoryTree = computed(() => catalogStore.categoryTree || []);
 const selectedCategoryObject = computed(() => catalogStore.categories.find(
   (category) => String(category.id) === String(selectedCategoryId.value)) || null);
 const visibleProducts = computed(() => {
-  const query = productSearch.value.trim().toLowerCase();
+  const query = normalizeTextDigits(productSearch.value).trim().toLowerCase();
   return catalogStore.products.filter((product) => {
     const matchesSearch = !query || [product.name, product.tag, product.category_name].some(
-      (value) => String(value || '').toLowerCase().includes(query));
+      (value) => normalizeTextDigits(value).toLowerCase().includes(query));
     if (!matchesSearch) return false;
     if (!selectedCategoryId.value) return true;
     let category = catalogStore.categories.find((item) => String(item.id) === String(product.category_id));

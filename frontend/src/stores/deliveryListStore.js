@@ -323,7 +323,7 @@ export const useDeliveryListStore = defineStore('deliveryLists', {
           );
         }
 
-        return { success: true, data: blob };
+        return { success: true, data: blob, filename: response.filename };
       } catch (error) {
         return { success: false, message: getApiErrorMessage(error, 'دانلود PDF فاکتور انجام نشد') };
       }

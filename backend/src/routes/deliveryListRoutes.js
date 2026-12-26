@@ -1,5 +1,5 @@
 const express = require('express');
-const { body, param } = require('express-validator');
+const { body, param, query } = require('express-validator');
 const authMiddleware = require('../middleware/authMiddleware');
 const {
   listDeliveryLists,
@@ -54,7 +54,7 @@ router.put('/:id/draft', [
   body('notes').optional({ nullable: true }).isString().isLength({ max: 5000 }),
   body('items').isArray({ max: 500 }),
   body('items.*.id').optional({ nullable: true }).isInt({ min: 1 }),
-  body('items.*.product_id').isInt({ min: 1 }),
+  body('items.*.product_id').optional({ nullable: true }).isInt({ min: 1 }),
   body('items.*.daily_price_toman').isInt({ min: 0 }),
   body('items.*.delivered_quantity').isInt({ min: 1 }),
   body('items.*.notes').optional({ nullable: true }).isString().isLength({ max: 1000 })
@@ -143,17 +143,20 @@ router.patch('/:id/invoices/:invoiceId/send-status', [
   idValidation,
   param('invoiceId').isInt({ min: 1 }),
   body('send_status').isIn(['SENT', 'NOT_SENT']),
-  body('channel').optional().isIn(['EITA', 'PRINT', 'MANUAL', 'OTHER']),
+  body('channel').optional().isIn(['EITA', 'BALE', 'WHATSAPP', 'TELEGRAM', 'PRINT', 'MANUAL', 'OTHER']),
   body('recipient').optional({ nullable: true }).isString().isLength({ max: 255 }),
   body('sent_at').optional().isISO8601(),
   body('notes').optional({ nullable: true }).isString().isLength({ max: 2000 })
 ], updateInvoiceSendStatus);
 router.get('/:id/invoices/:invoiceId/eitaa-preview', [
   idValidation, param('invoiceId').isInt({ min: 1 }),
-  body('format').optional().isIn(['TEXT', 'IMAGE'])
+  query('format').optional().isIn(['TEXT', 'IMAGE']),
+  query('file_format').optional().isIn(['PDF', 'PNG', 'JPEG']),
+  query('salutation').optional().isIn(['MR', 'MS'])
 ], previewEitaaInvoice);
 router.post('/:id/invoices/:invoiceId/eitaa-send', [
   idValidation, param('invoiceId').isInt({ min: 1 }), body('format').isIn(['TEXT', 'IMAGE']),
+  body('file_format').optional().isIn(['PDF', 'PNG', 'JPEG']),
   body('salutation').optional().isIn(['MR', 'MS']),
   body('text').optional().isString().isLength({ min: 1, max: 3900 })
 ], sendEitaaInvoice);

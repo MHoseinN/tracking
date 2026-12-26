@@ -211,7 +211,7 @@ body {
 }
 
 .app-filter-bar {
-  @apply flex flex-col gap-2 rounded-lg border p-2.5;
+  @apply flex flex-col gap-1.5 rounded-lg border p-2;
   border-color:#ddd4c1;
   background:#fffdf8;
 }
@@ -534,6 +534,13 @@ body {
   color: #064e3b;
   font-size: clamp(1.15rem, 1.6vw, 1.4rem);
   font-weight: 900;
+}
+
+.app-route-heading-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem .55rem;
 }
 
 .app-route-actions {

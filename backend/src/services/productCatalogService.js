@@ -1,3 +1,5 @@
+const { toPersianDigits } = require('../utils/persianDigits');
+
 class ProductCatalogError extends Error {
   constructor(message, statusCode = 400) {
     super(message);
@@ -210,7 +212,7 @@ function createProductCatalogService(db) {
         name, tag, category_id, daily_price_toman, notes, is_active, updated_at
       ) VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
     `).run(
-      String(payload.name).trim(),
+      toPersianDigits(payload.name).trim(),
       normalizeProductTag(payload.tag),
       categoryId,
       Number(payload.daily_price_toman),
@@ -253,7 +255,7 @@ function createProductCatalogService(db) {
           is_active = ?, updated_at = CURRENT_TIMESTAMP
       WHERE id = ? AND deleted_at IS NULL
     `).run(
-      payload.name === undefined ? current.name : String(payload.name).trim(),
+      payload.name === undefined ? current.name : toPersianDigits(payload.name).trim(),
       payload.tag === undefined ? current.tag : normalizeProductTag(payload.tag),
       categoryId,
       nextPrice,
