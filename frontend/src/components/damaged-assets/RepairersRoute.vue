@@ -13,7 +13,7 @@
             <input v-model.trim="search" type="search" class="app-filter-control" placeholder="نام یا شماره تماس" /></label>
           <label class="app-filter-field"><span class="app-filter-label">وضعیت بدهی</span>
             <CustomSelect v-model="debtFilter" :options="debtOptions" trigger-class="app-filter-control" /></label>
-          <template #actions><AppButton variant="secondary" @click="search = ''; debtFilter = 'all'">پاک‌کردن فیلترها</AppButton></template>
+          <template #actions><AppButton variant="secondary" size="sm" @click="search = ''; debtFilter = 'all'">پاک‌کردن فیلترها</AppButton></template>
         </AppFilterBar>
       </template>
       <AppDataTable :column-count="6" :loading="loading" :empty="!filteredRepairers.length" min-width="800px"

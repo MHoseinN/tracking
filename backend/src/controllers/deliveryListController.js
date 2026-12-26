@@ -171,8 +171,11 @@ async function previewEitaaInvoice(req, res) {
   try {
     const preview = eitaaInvoiceService.preview(req.params.id, req.params.invoiceId, req.query.salutation);
     if (req.query.format === 'IMAGE') {
-      const buffer = await eitaaInvoiceService.imageBuffer(req.params.id, req.params.invoiceId);
-      preview.image_base64 = buffer.toString('base64');
+      const file = await eitaaInvoiceService.invoiceFile(req.params.id, req.params.invoiceId, req.query.file_format || 'PDF');
+      preview.file_base64 = file.buffer.toString('base64');
+      preview.file_mime = file.mime;
+      preview.file_name = file.filename;
+      if (file.mime === 'application/pdf') preview.pdf_base64 = preview.file_base64;
     }
     res.setHeader('Cache-Control', 'no-store');
     return res.json(preview);
@@ -182,7 +185,7 @@ async function previewEitaaInvoice(req, res) {
 async function sendEitaaInvoice(req, res) {
   if (hasValidationErrors(req, res)) return undefined;
   try {
-    return res.json(await eitaaInvoiceService.send(req.params.id, req.params.invoiceId, req.body.format, req.user.id, req.body.salutation, req.body.text));
+    return res.json(await eitaaInvoiceService.send(req.params.id, req.params.invoiceId, req.body.format, req.user.id, req.body.salutation, req.body.text, req.body.file_format || 'PDF'));
   } catch (error) { return handleError(error, res); }
 }
 

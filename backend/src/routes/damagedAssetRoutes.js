@@ -320,8 +320,11 @@ router.get('/:id/invoice/pdf', async (req, res) => {
     if (!asset.invoice_id) throw new InputError('فاکتور پرونده صادر نشده است');
     const invoice = ensure(find('invoices', asset.invoice_id), 'فاکتور');
     let buffer;
+    let filename;
     if (invoice.delivery_list_id) {
-      buffer = (await createInvoicePdfService(db).generate(invoice.delivery_list_id, invoice.id)).buffer;
+      const result = await createInvoicePdfService(db).generate(invoice.delivery_list_id, invoice.id);
+      buffer = result.buffer;
+      filename = result.filename;
     } else {
       const details = db.prepare(`SELECT i.*, c.name AS customer_name, c.phone AS customer_phone,
         p.invoice_number AS parent_invoice_number, COALESCE(s.collection_name, 'مجموعه من') AS collection_name
@@ -336,8 +339,8 @@ router.get('/:id/invoice/pdf', async (req, res) => {
           unit_price_toman: invoice.subtotal_toman, line_total_toman: invoice.subtotal_toman }]
         : [];
       buffer = await renderInvoicePdf({ invoice: details, lines, adjustments });
+      filename = `invoice-${invoice.invoice_number || invoice.id}.pdf`;
     }
-    const filename = `invoice-${invoice.invoice_number || invoice.id}.pdf`;
     if (req.query.transport === 'base64') return res.json({ filename, content_type: 'application/pdf', data_base64: buffer.toString('base64') });
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);

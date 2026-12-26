@@ -122,11 +122,15 @@ export const deliveryListService = {
   updateInvoiceSendStatus(id, invoiceId, payload) {
     return api.patch(`/delivery-lists/${id}/invoices/${invoiceId}/send-status`, payload);
   },
-  previewEitaaInvoice(id, invoiceId, format, salutation) {
-    return api.get(`/delivery-lists/${id}/invoices/${invoiceId}/eitaa-preview`, { params: { format, salutation } });
+  previewEitaaInvoice(id, invoiceId, format, salutation, fileFormat = 'PDF') {
+    return api.get(`/delivery-lists/${id}/invoices/${invoiceId}/eitaa-preview`, { params: { format, salutation, file_format: fileFormat } });
   },
-  sendEitaaInvoice(id, invoiceId, format, salutation, text) {
-    return api.post(`/delivery-lists/${id}/invoices/${invoiceId}/eitaa-send`, { format, salutation, ...(format === 'TEXT' ? { text } : {}) });
+  sendEitaaInvoice(id, invoiceId, format, salutation, text, fileFormat = 'PDF') {
+    return api.post(`/delivery-lists/${id}/invoices/${invoiceId}/eitaa-send`, {
+      format, salutation,
+      ...(format !== 'IMAGE' ? { text } : {}),
+      ...(format !== 'TEXT' ? { file_format: fileFormat } : {})
+    });
   },
   confirmEitaaInvoice(id, invoiceId, delivered) {
     return api.post(`/delivery-lists/${id}/invoices/${invoiceId}/eitaa-confirm`, { delivered });

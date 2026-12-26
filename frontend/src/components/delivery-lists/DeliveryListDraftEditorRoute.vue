@@ -1,9 +1,13 @@
 <template>
   <div>
     <AppRouteHeader v-if="!embedded">
+      <template #title-suffix>
+        <DeliveryListSaveIndicators v-if="!loading" :list-number="loadedListNumber"
+          :status-text="saveStatusText" :status-class="saveStatusClass" />
+      </template>
       <button type="button" class="app-button-primary w-full bg-emerald-600 hover:bg-emerald-700" :disabled="finalizing"
         @click="openFinalizeConfirm">
-        {{ finalizing ? (isDraft ? 'در حال ثبت تحویل...' : 'در حال ذخیره...') : (isDraft ? 'ثبت نهایی تحویل' : 'ذخیره تغییرات لیست') }}
+        {{ finalizing ? (isDraft ? 'در حال ثبت تحویل...' : 'در حال ذخیره...') : (isDraft ? 'ثبت نهایی تحویل' : 'ذخیره') }}
       </button>
       <button type="button" class="app-button-secondary w-full" @click="router.push('/lists')">بازگشت</button>
     </AppRouteHeader>
@@ -307,12 +311,6 @@
               :disabled="returning || !pendingReturnCount" @click="openReturnConfirm">
               ثبت دریافت‌ها
             </button>
-            <button v-if="!isDraft && embedded" type="button" class="app-button-primary"
-              :disabled="finalizing || !hasUnsavedChanges" @click="openFinalizeConfirm">
-              {{ finalizing ? 'در حال ذخیره...' : 'ذخیره تغییرات' }}
-            </button>
-            <span v-if="loadedListNumber" class="draft-id-badge">شماره لیست {{ loadedListNumber }}</span>
-            <span class="draft-save-status" :class="saveStatusClass" role="status" aria-live="polite">{{ saveStatusText }}</span>
           </div>
           <div class="draft-price-summary">
             <div class="draft-estimated-price">
@@ -506,6 +504,7 @@
 
 <script setup>
 import AppRouteHeader from '../ui/AppRouteHeader.vue';
+import DeliveryListSaveIndicators from './DeliveryListSaveIndicators.vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
 import { useToast } from 'vue-toastification';
@@ -520,13 +519,13 @@ import { useInvoiceStore } from '../../stores/invoiceStore';
 import { useProductCatalogStore } from '../../stores/productCatalogStore';
 import { getCurrentPersianDate, toGregorianDate, toPersianDate } from '../../utils/dateConverter';
 import { calculateBillingDays } from '../../utils/billingDays';
+import { normalizeTextDigits, toPersianDigits } from '../../utils/numberSearch';
 
 const props = defineProps({
   embedded: { type: Boolean, default: false },
   initialList: { type: Object, default: null }
 });
 const emit = defineEmits(['saved', 'finalized']);
-defineExpose({ openFinalizeConfirm, openReturnEntry, openReturnEventEditorById, refreshAfterInvoiceChange });
 const route = useRoute();
 const router = useRouter();
 const toast = useToast();
@@ -629,6 +628,19 @@ const filteredCustomers = computed(() => {
       || String(customerOption.name || '').toLowerCase().includes(query)
       || (phoneQuery && normalizePhone(customerOption.phone).includes(phoneQuery))
       || String(customerOption.referrer || '').toLowerCase().includes(query))
+    .sort((first, second) => {
+      const priority = (customer) => {
+        const name = String(customer.name || '').toLowerCase();
+        if (name === query) return 0;
+        if (name.startsWith(query)) return 1;
+        if (name.includes(query)) return 2;
+        if (phoneQuery && normalizePhone(customer.phone).includes(phoneQuery)) return 3;
+        return 4;
+      };
+      return priority(first) - priority(second)
+        || Number(Number(second.id) === Number(form.customerId))
+        - Number(Number(first.id) === Number(form.customerId));
+    })
     .slice(0, 8);
 });
 const filteredRecipients = computed(() => {
@@ -732,6 +744,8 @@ const saveStatusText = computed(() => {
   if (saveStatus.value === 'error') return isDraft.value ? 'ذخیره خودکار ناموفق' : 'ذخیره ناموفق';
   return lastSavedAt.value ? `ذخیره شد - ${formatSavedTime(lastSavedAt.value)}` : 'همه تغییرات ذخیره شده';
 });
+defineExpose({ openFinalizeConfirm, openReturnEntry, openReturnEventEditorById, refreshAfterInvoiceChange,
+  hasUnsavedChanges, finalizing, loadedListNumber, saveStatusText, saveStatusClass });
 
 watch(form, scheduleAutosave, { deep: true });
 
@@ -952,6 +966,7 @@ function buildPayload() {
 
 function syncCustomerId() {
   const normalized = form.customerName.trim().toLowerCase();
+  if (selectedCustomer.value && String(selectedCustomer.value.name || '').trim().toLowerCase() === normalized) return;
   const exactMatches = invoiceStore.customers.filter((item) => (
     String(item.name || '').trim().toLowerCase() === normalized
   ));
@@ -1033,7 +1048,8 @@ async function openCustomerProfile() {
 }
 
 function beginCustomerChange() {
-  clearSelectedCustomer();
+  openCustomerSearch();
+  nextTick(() => customerInputRef.value?.focus());
 }
 
 function clearSelectedCustomer() {
@@ -1139,11 +1155,11 @@ function searchableProductsForRow(item) {
   const selectedIds = new Set(activeItems.value
     .filter((selectedItem) => selectedItem.localKey !== item.localKey)
     .map((selectedItem) => Number(selectedItem.product_id)));
-  const query = String(rowSearchState[item.localKey]?.query || '').trim().toLowerCase();
+  const query = normalizeTextDigits(rowSearchState[item.localKey]?.query).trim().toLowerCase();
   return productStore.products
     .filter((product) => !selectedIds.has(Number(product.id)))
     .filter((product) => !query || [product.name, product.tag].some(
-      (value) => String(value || '').toLowerCase().includes(query)))
+      (value) => normalizeTextDigits(value).toLowerCase().includes(query)))
     .slice(0, 8);
 }
 
@@ -1172,7 +1188,7 @@ function selectProductForRow(item, product) {
 }
 
 function selectCustomProductForRow(item) {
-  const name = rowSearchState[item.localKey].query.trim();
+  const name = toPersianDigits(rowSearchState[item.localKey].query.trim());
   if (!name) return;
   item.product_id = null;
   item.product_name_snapshot = name;
@@ -1225,10 +1241,15 @@ function selectHighlightedRowResult(item) {
 }
 
 function closeRowSearch(item) {
-  window.setTimeout(() => {
-    rowSearchState[item.localKey].open = false;
-    rowSearchState[item.localKey].query = item.product_name_snapshot || '';
-  }, 120);
+  const state = rowSearchState[item.localKey];
+  const name = state.query.trim();
+  if (name && name !== item.product_name_snapshot) {
+    const matchingProduct = searchableProductsForRow(item).find((product) => product.name === name);
+    if (matchingProduct) selectProductForRow(item, matchingProduct);
+    else selectCustomProductForRow(item);
+  }
+  state.open = false;
+  state.query = item.product_name_snapshot || '';
 }
 
 function focusProductSearchShortcut(event) {
@@ -1664,25 +1685,6 @@ function formatSavedTime(value) {
   --draft-border: #ded7c8;
   background: var(--draft-cream);
   border-color: #e4dccd;
-}
-
-.draft-id-badge {
-  border: 1px solid #b8ddce;
-  border-radius: 999px;
-  background: #eaf7f0;
-  padding: .3rem .5rem;
-  color: #0f6b53;
-  font-size: .66rem;
-  font-weight: 900;
-  white-space: nowrap;
-}
-
-.draft-save-status {
-  border-radius: .55rem;
-  padding: .4rem .5rem;
-  font-size: .66rem;
-  font-weight: 800;
-  white-space: nowrap;
 }
 
 .draft-list-meta {

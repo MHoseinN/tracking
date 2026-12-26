@@ -1,4 +1,5 @@
 const { nextDeliveryListNumber } = require('./workflowNumberingService');
+const { toPersianDigits } = require('../utils/persianDigits');
 
 class DeliveryListDraftError extends Error {
   constructor(message, statusCode = 400) {
@@ -604,7 +605,7 @@ function createDeliveryListDraftService(db) {
       }
       if (itemId) itemIds.add(itemId);
       const productId = nullableId(item.product_id);
-      const customName = nullableText(item.product_name_snapshot);
+      const customName = nullableText(toPersianDigits(item.product_name_snapshot));
       if (!productId && !customName) throw new DeliveryListDraftError('نام محصول برای هر ردیف الزامی است');
       if (productId && productIds.has(productId)) {
         throw new DeliveryListDraftError('هر محصول فقط یک بار می‌تواند در لیست باشد');

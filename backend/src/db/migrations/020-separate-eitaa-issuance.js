@@ -11,7 +11,11 @@ module.exports = {
         WHERE invoice_id = invoices.id AND status = 'CONFIRMED'),
       (SELECT MAX(sent_at) FROM invoice_send_logs
         WHERE invoice_id = invoices.id AND status = 'SENT'
-          AND notes = 'ارسال دستی در گروه ایتا تأیید شد'))
+          AND notes = 'ارسال دستی در گروه ایتا تأیید شد'),
+      CASE WHEN invoices.send_status = 'SENT' THEN COALESCE(
+        (SELECT MAX(sent_at) FROM invoice_send_logs
+          WHERE invoice_id = invoices.id AND status = 'SENT'),
+        invoices.issued_at, invoices.created_at) END)
       WHERE delivery_list_id IS NOT NULL AND deleted_at IS NULL`);
     db.exec(`UPDATE invoices SET send_status = 'NOT_SENT'
       WHERE eitaa_issued_at IS NOT NULL AND send_status = 'SENT'

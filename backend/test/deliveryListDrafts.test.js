@@ -1,6 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Database = require('better-sqlite3');
+const { validationResult } = require('express-validator');
+const deliveryListRoutes = require('../src/routes/deliveryListRoutes');
 const {
   DeliveryListDraftError,
   createDeliveryListDraftService,
@@ -11,6 +13,7 @@ const { createDeliveryInvoiceService } = require('../src/services/deliveryInvoic
 const { createDeliverySettlementService } = require('../src/services/deliverySettlementService');
 const { getPersianYear } = require('../src/services/workflowNumberingService');
 const { createInvoicePdfService } = require('../src/services/invoicePdfService');
+const { renderInvoicePdf } = require('../src/services/invoicePaperRenderer');
 const { createEitaaInvoiceService } = require('../src/services/eitaaInvoiceService');
 const { createReportService } = require('../src/services/reportService');
 const { createInternalUserPerformanceService, periodKeys } = require('../src/services/internalUserPerformanceService');
@@ -330,6 +333,21 @@ test('reuses an active item when a repeated autosave omits its generated id', ()
   }
 });
 
+test('accepts a typed product in the draft save route', async () => {
+  const route = deliveryListRoutes.stack.find((layer) => layer.route?.path === '/:id/draft' && layer.route.methods.put);
+  const validators = route.route.stack.slice(0, -1).map((layer) => layer.handle);
+  const request = {
+    params: { id: '1' },
+    body: {
+      version: 1,
+      items: [{ product_id: null, product_name_snapshot: 'محصول سفارشی', delivered_quantity: 1,
+        daily_price_toman: 0 }]
+    }
+  };
+  for (const validator of validators) await validator.run(request);
+  assert.deepEqual(validationResult(request).array(), []);
+});
+
 test('registers a past delivery with a typed product and prices it on the invoice', () => {
   const db = createDatabase();
   try {
@@ -341,11 +359,11 @@ test('registers a past delivery with a typed product and prices it on the invoic
       customer_id: 1,
       delivered_at: '2020-01-01T10:00:00+03:30',
       expected_return_at: '2020-01-03T11:00:00+03:30',
-      items: [{ product_id: null, product_name_snapshot: 'محصول سفارشی', delivered_quantity: 2,
+      items: [{ product_id: null, product_name_snapshot: 'محصول سفارشی 12', delivered_quantity: 2,
         daily_price_toman: 0 }]
     });
     assert.equal(saved.items[0].product_id, null);
-    assert.equal(saved.items[0].product_name_snapshot, 'محصول سفارشی');
+    assert.equal(saved.items[0].product_name_snapshot, 'محصول سفارشی ۱۲');
     const finalized = lists.finalizeDraft(draft.id, saved.version, 1);
     assert.equal(finalized.status, 'DELIVERED');
     lists.recordReturn(draft.id, {
@@ -353,7 +371,7 @@ test('registers a past delivery with a typed product and prices it on the invoic
       items: [{ delivery_list_item_id: saved.items[0].id, healthy_quantity: 2 }]
     }, 1);
     const preview = invoices.getPreview(draft.id);
-    assert.equal(preview.lines[0].description, 'محصول سفارشی');
+    assert.equal(preview.lines[0].description, 'محصول سفارشی ۱۲');
     assert.equal(preview.lines[0].unit_price_toman, 0);
     const issued = invoices.issueInvoice(draft.id, {
       lines: [{ ...preview.lines[0], unit_price_toman: 100000 }]
@@ -903,11 +921,29 @@ test('migrates a former manual Eitaa confirmation from customer-send status to i
     invoices.updateSendStatus(draft.id, invoice.id, {
       send_status: 'SENT', channel: 'EITA', notes: 'ارسال دستی در گروه ایتا تأیید شد'
     }, 1);
+    const secondDraft = lists.createDraft(1);
+    const secondSaved = lists.saveDraft(secondDraft.id, {
+      version: secondDraft.version, customer_id: 1,
+      delivered_at: '2026-08-24T18:00:00+03:30',
+      expected_return_at: '2026-08-26T11:00:00+03:30',
+      items: [{ product_id: 1, daily_price_toman: 1500000, delivered_quantity: 1 }]
+    });
+    const secondDelivered = lists.finalizeDraft(secondDraft.id, secondSaved.version, 1);
+    lists.recordReturn(secondDraft.id, {
+      returned_at: '2026-08-26T11:00:00+03:30',
+      items: [{ delivery_list_item_id: secondDelivered.items[0].id, healthy_quantity: 1 }]
+    }, 1);
+    const secondInvoice = invoices.issueInvoice(secondDraft.id, { lines: invoices.getPreview(secondDraft.id).lines }, 1);
+    invoices.updateSendStatus(secondDraft.id, secondInvoice.id, { send_status: 'SENT', channel: 'MANUAL' }, 1);
     require('../src/db/migrations/020-separate-eitaa-issuance').up(db);
     const corrected = lists.getList(draft.id);
     assert.equal(corrected.invoice_status, 'ISSUED');
     assert.equal(corrected.invoice_send_status, 'NOT_SENT');
     assert.ok(corrected.invoices[0].eitaa_issued_at);
+    const secondCorrected = lists.getList(secondDraft.id);
+    assert.equal(secondCorrected.invoice_status, 'ISSUED');
+    assert.equal(secondCorrected.invoice_send_status, 'SENT');
+    assert.ok(secondCorrected.invoices[0].eitaa_issued_at);
   } finally { db.close(); }
 });
 
@@ -1343,6 +1379,53 @@ test('uses the live delivered-list amount for payments before an invoice', () =>
   } finally { db.close(); }
 });
 
+test('lays out A5 invoices in fixed 15-row pages with Persian digits and totals only on the last page', async () => {
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  for (const [count, expectedPages] of [[1, 1], [15, 1], [16, 2], [25, 2], [30, 2]]) {
+    const discount = count === 25 ? 500000 : 0;
+    const lines = Array.from({ length: count }, (_, index) => ({
+      description: index === 0 ? 'دوربین V1 V8' : `محصول ${index + 1}`, quantity: 1, charged_days: 2,
+      unit_price_toman: 100000, line_total_toman: 200000,
+      billing_to_at: '2026-12-25T10:00:00+03:30'
+    }));
+    const buffer = await renderInvoicePdf({
+      invoice: {
+        invoice_number: '4051000', parent_invoice_number: count === 25 ? '4050000' : null,
+        list_number: '4052000', collection_name: 'مؤسسه الهدی',
+        customer_name: 'مشتری نمونه', issued_at: '2026-12-25T10:00:00+03:30',
+        delivered_at: '2026-12-23T10:00:00+03:30', final_amount_toman: count * 200000 - discount,
+        discount_amount_toman: discount
+      },
+      lines, adjustments: []
+    });
+    const document = await pdfjs.getDocument({ data: new Uint8Array(buffer), useSystemFonts: true }).promise;
+    assert.equal(document.numPages, expectedPages, `${count} rows`);
+    for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
+      const page = await document.getPage(pageNumber);
+      const { width, height } = page.getViewport({ scale: 1 });
+      assert.ok(Math.abs(width - 419.53) < 0.1);
+      assert.ok(Math.abs(height - 595.28) < 0.1);
+      const pageText = (await page.getTextContent()).items.map((item) => item.str).join(' ');
+      assert.doesNotMatch(pageText, /[0-9]/);
+      if (pageNumber === 1) assert.match(pageText, /V۱.*V۸|V۸.*V۱/u);
+      assert.match(pageText, /جمع کل/);
+      assert.match(pageText, /تخفیف|تخفيف/);
+      if (pageNumber < document.numPages) assert.doesNotMatch(pageText, /تومان/);
+    }
+    const lastPage = await document.getPage(document.numPages);
+    const content = (await lastPage.getTextContent()).items.map((item) => item.str).join(' ');
+    assert.match(content, /مؤسسة الهدى/);
+    assert.match(content, /تحویل گیرنده|تحويل گيرنده/);
+    assert.match(content, /۰۹۳۶۶۲۲۵۹۶۰/);
+    if (count === 25) {
+      assert.match(content, /پیوست: ۴۰۵۰۰۰۰/);
+      assert.match(content, /۵۰۰,۰۰۰ تومان/);
+      assert.match(content, /۳۰/);
+    } else assert.match(content, /-\s+(?:تخفیف|تخفيف)/);
+    await document.destroy();
+  }
+});
+
 test('generates a downloadable Persian PDF for an issued workflow invoice', async () => {
   const db = createDatabase();
   try {
@@ -1372,7 +1455,7 @@ test('generates a downloadable Persian PDF for an issued workflow invoice', asyn
     }, 1);
 
     const result = await createInvoicePdfService(db).generate(draft.id, invoice.id);
-    assert.equal(result.filename, 'invoice-4051000.pdf');
+    assert.equal(result.filename, 'f4051000-14050602.pdf');
     assert.equal(result.buffer.subarray(0, 5).toString(), '%PDF-');
     assert.ok(result.buffer.length > 10000);
     assert.equal(result.data.lines.length, 1);
@@ -1384,11 +1467,21 @@ test('generates a downloadable Persian PDF for an issued workflow invoice', asyn
     assert.match(preview.text, /تجهیزات/);
     assert.match(preview.text, /تومان/);
     assert.match(preview.text, /آقای/);
-    assert.match(preview.text, /شماره لیست:/);
-    assert.doesNotMatch(preview.text, /شماره فاکتور/);
+    assert.match(preview.text, /شماره فاکتور: 4051000/);
+    assert.doesNotMatch(preview.text, /شماره لیست/);
     assert.match(eitaa.preview(draft.id, invoice.id, 'MS').text, /تجهیزات خانم/);
-    const png = await eitaa.imageBuffer(draft.id, invoice.id);
-    assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+    assert.match(eitaa.preview(draft.id, invoice.id, 'MS').caption, /فاکتور خانم «/);
+    const pdf = await eitaa.pdfBuffer(draft.id, invoice.id);
+    assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
+    const png = await eitaa.invoiceFile(draft.id, invoice.id, 'PNG');
+    assert.equal(png.mime, 'image/png');
+    assert.equal(png.filename, 'f4051000-14050602.png');
+    assert.equal(png.buffer.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+    const jpeg = await eitaa.invoiceFile(draft.id, invoice.id, 'JPEG');
+    assert.equal(jpeg.mime, 'image/jpeg');
+    assert.equal(jpeg.filename, 'f4051000-14050602.jpg');
+    assert.equal(jpeg.buffer.subarray(0, 2).toString('hex'), 'ffd8');
+    assert.match(preview.caption, /^🧾 فاکتور آقای «.+»\n📅 تاریخ [0-9]{4}\/[0-9]{2}\/[0-9]{2}\n🔖 شماره فاکتور: [0-9]+\n🧮 [0-9,]+ تومان$/u);
     const originalFetch = globalThis.fetch;
     const originalToken = process.env.EITAAYAR_TOKEN;
     const originalChat = process.env.EITAAYAR_CHAT_ID;
@@ -1396,7 +1489,11 @@ test('generates a downloadable Persian PDF for an issued workflow invoice', asyn
       process.env.EITAAYAR_TOKEN = 'test-token';
       process.env.EITAAYAR_CHAT_ID = 'test-chat';
       globalThis.fetch = async (url, options) => {
-        if (url.endsWith('/sendFile')) assert.equal(options.body.get('file').type, 'image/png');
+        if (url.endsWith('/sendFile')) {
+          assert.equal(options.body.get('file').type, 'application/pdf');
+          assert.equal(options.body.get('file').name, 'f4051000-14050602.pdf');
+          assert.equal(options.body.get('caption'), preview.caption);
+        }
         else assert.match(options.body.get('text'), /تومان/);
         assert.equal(options.body.get('chat_id'), 'test-chat');
         return { ok: true, json: async () => ({ ok: true, result: { message_id: 123 } }) };
@@ -1405,8 +1502,27 @@ test('generates a downloadable Persian PDF for an issued workflow invoice', asyn
       assert.equal(imageSent.dispatch.status, 'AWAITING_CONFIRMATION');
       assert.equal(invoiceService.getInvoice(draft.id, invoice.id).send_status, 'NOT_SENT');
       await assert.rejects(() => eitaa.send(draft.id, invoice.id, 'TEXT', 1), /ابتدا نتیجه ارسال قبلی/);
+      const currentBeforeConfirmation = invoiceService.getInvoice(draft.id, invoice.id);
+      assert.throws(() => invoiceService.updateInvoice(draft.id, invoice.id, {
+        lines: currentBeforeConfirmation.lines, extras: currentBeforeConfirmation.extras,
+        discount_percent_basis_points: currentBeforeConfirmation.discount_percent_basis_points,
+        discount_amount_toman: currentBeforeConfirmation.fixed_discount_toman,
+        rounding_adjustment_toman: currentBeforeConfirmation.rounding_adjustment_toman,
+        notes: 'اصلاح در انتظار ارسال'
+      }, 1), /ابتدا نتیجه ارسال قبلی/);
       const notDelivered = eitaa.confirm(draft.id, invoice.id, false, 1);
       assert.equal(notDelivered.dispatch.status, 'NOT_DELIVERED');
+      globalThis.fetch = async (url, options) => {
+        assert.ok(url.endsWith('/sendFile'));
+        assert.equal(options.body.get('file').type, 'image/jpeg');
+        assert.match(options.body.get('file').name, /\.jpg$/);
+        assert.equal(options.body.get('caption'), preview.caption);
+        return { ok: true, json: async () => ({ ok: true, result: { message_id: 125 } }) };
+      };
+      const jpegSent = await eitaa.send(draft.id, invoice.id, 'IMAGE', 1, 'MR', undefined, 'JPEG');
+      assert.equal(jpegSent.dispatch.status, 'AWAITING_CONFIRMATION');
+      eitaa.confirm(draft.id, invoice.id, false, 1);
+      await assert.rejects(() => eitaa.send(draft.id, invoice.id, 'BOTH', 1), /قالب فاکتور نامعتبر/);
       globalThis.fetch = async () => ({ ok: true, status: 200,
         json: async () => ({ ok: false, description: 'chat not found test-chat' }) });
       const rejected = await eitaa.send(draft.id, invoice.id, 'TEXT', 1);
@@ -1424,6 +1540,33 @@ test('generates a downloadable Persian PDF for an issued workflow invoice', asyn
       assert.equal(confirmed.invoice.send_status, 'NOT_SENT');
       assert.ok(confirmed.invoice.eitaa_issued_at);
       assert.equal(confirmed.dispatch.status, 'CONFIRMED');
+      globalThis.fetch = async (url, options) => {
+        assert.ok(url.endsWith('/sendFile'));
+        assert.equal(options.body.get('caption'), eitaa.preview(draft.id, invoice.id, 'MS').caption);
+        return { ok: true, json: async () => ({ ok: true, result: { message_id: 126 } }) };
+      };
+      const laterFile = await eitaa.send(draft.id, invoice.id, 'IMAGE', 1, 'MS');
+      assert.equal(laterFile.dispatch.status, 'AWAITING_CONFIRMATION');
+      eitaa.confirm(draft.id, invoice.id, true, 1);
+      const current = invoiceService.getInvoice(draft.id, invoice.id);
+      const revised = invoiceService.updateInvoice(draft.id, invoice.id, {
+        lines: current.lines.map((line) => ({ ...line, unit_price_toman: Number(line.unit_price_toman) + 100000 })),
+        extras: current.extras,
+        discount_percent_basis_points: current.discount_percent_basis_points,
+        discount_amount_toman: current.fixed_discount_toman,
+        rounding_adjustment_toman: current.rounding_adjustment_toman,
+        notes: 'نسخه اصلاح‌شده'
+      }, 1);
+      assert.equal(revised.eitaa_issued_at, null);
+      assert.notEqual(revised.final_amount_toman, current.final_amount_toman);
+      globalThis.fetch = async (url, options) => {
+        assert.ok(url.endsWith('/sendMessage'));
+        assert.equal(options.body.get('text'), eitaa.preview(draft.id, invoice.id).text);
+        return { ok: true, json: async () => ({ ok: true, result: { message_id: 127 } }) };
+      };
+      const revisedSend = await eitaa.send(draft.id, invoice.id, 'TEXT', 1);
+      assert.equal(revisedSend.dispatch.status, 'AWAITING_CONFIRMATION');
+      eitaa.confirm(draft.id, invoice.id, true, 1);
       const actions = createDeliveryListDraftService(db).getList(draft.id).activity_history.map((entry) => entry.action);
       assert.ok(actions.includes('EITAA_SEND_ATTEMPT'));
       assert.ok(actions.includes('EITAA_SEND_REJECTED'));

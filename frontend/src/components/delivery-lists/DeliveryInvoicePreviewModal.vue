@@ -32,6 +32,9 @@
           </div>
 
           <div v-else class="space-y-6">
+            <p v-if="invoice?.eitaa_issued_at && !isSettled" class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900">
+              با ذخیره اصلاحات، این نسخه برای ارسال مجدد در ایتا آماده می‌شود.
+            </p>
             <section>
               <h3 class="mb-3 text-sm font-black text-slate-800">اقلام فاکتور</h3>
               <p v-if="isSettled" class="mb-3 rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">این فاکتور تسویه شده و فقط قابل مشاهده است.</p>

@@ -1,59 +1,67 @@
 <template>
   <Teleport to="body">
-    <div v-if="isOpen" class="fixed inset-0 z-[150] flex items-center justify-center bg-slate-950/50 p-4" @click.self="emit('close')">
-      <div class="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl">
-        <header class="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-          <div>
-            <h2 class="text-lg font-black text-slate-900">پرداخت و تسویه</h2>
-            <p class="mt-1 text-xs text-slate-500">لیست {{ summary?.list?.list_number }} — {{ summary?.list?.customer_name_snapshot }}</p>
+    <div v-if="isOpen" class="fixed inset-0 z-[150] flex items-center justify-center bg-slate-950/65 p-3 backdrop-blur-sm sm:p-6" @click.self="emit('close')">
+      <div class="flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden rounded-[28px] border border-white/70 bg-[#f7faf9] shadow-[0_32px_90px_-22px_rgba(13,50,45,0.6)]">
+        <header class="relative flex items-center justify-between overflow-hidden bg-gradient-to-l from-[#0b6358] via-[#14786a] to-[#214b5b] px-5 py-5 text-white sm:px-7">
+          <div class="absolute -left-8 -top-20 h-48 w-48 rounded-full border border-white/15"></div>
+          <div class="relative flex items-center gap-4">
+            <span class="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/15 text-2xl shadow-inner">◈</span>
+            <div>
+              <p class="text-[11px] font-bold tracking-widest text-emerald-100">مدیریت مالی لیست</p>
+              <h2 class="mt-1 text-xl font-black">پرداخت و تسویه</h2>
+              <p class="mt-1 text-xs text-white/85">لیست {{ summary?.list?.list_number }} · {{ summary?.list?.customer_name_snapshot }}<span v-if="selectedInvoice"> · فاکتور {{ selectedInvoice.invoice_number }}</span></p>
+            </div>
           </div>
-          <button type="button" class="app-button-secondary" :disabled="saving" @click="emit('close')">بستن</button>
+          <button type="button" class="relative rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-white/20" :disabled="saving" @click="emit('close')">بستن</button>
         </header>
 
-        <div class="space-y-5 overflow-y-auto p-5">
-          <section>
-            <h3 class="mb-3 text-sm font-black text-slate-800">فاکتورهای این لیست</h3>
-            <div class="overflow-x-auto rounded-lg border border-slate-200">
+        <div class="space-y-5 overflow-y-auto p-4 sm:p-6">
+          <div class="grid gap-3 sm:grid-cols-3">
+            <div class="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm"><p class="text-xs font-bold text-slate-500">مبلغ قابل پرداخت</p><p class="mt-2 text-lg font-black text-slate-900">{{ formatCurrency(summary?.payable_total_toman) }}</p></div>
+            <div class="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm"><p class="text-xs font-bold text-emerald-700">پرداخت‌شده</p><p class="mt-2 text-lg font-black text-emerald-800">{{ formatCurrency(summary?.total_paid_toman) }}</p></div>
+            <div class="rounded-2xl border border-amber-100 bg-white p-4 shadow-sm"><p class="text-xs font-bold text-amber-700">مانده</p><p class="mt-2 text-lg font-black text-amber-800">{{ formatCurrency(summary?.balance_toman) }}</p></div>
+          </div>
+          <section class="overflow-hidden rounded-3xl border border-emerald-100 bg-white shadow-sm">
+            <h3 class="border-b border-slate-100 px-5 py-4 text-sm font-black text-[#204b44]">فاکتورهای این لیست</h3>
+            <div class="overflow-x-auto">
               <table class="w-full min-w-[600px] text-sm">
-                <thead class="bg-slate-50"><tr><th v-for="heading in ['شماره فاکتور','نوع','تاریخ صدور','مبلغ نهایی','وضعیت تسویه']" :key="heading" class="px-3 py-2 text-right">{{ heading }}</th></tr></thead>
+                <thead class="bg-emerald-50/70"><tr><th v-for="heading in ['شماره فاکتور','نوع','تاریخ صدور','مبلغ نهایی','وضعیت تسویه']" :key="heading" class="px-4 py-3 text-right text-xs font-black text-emerald-900">{{ heading }}</th></tr></thead>
                 <tbody>
                   <tr v-if="!summary?.invoices?.length"><td colspan="5" class="border-t px-3 py-4 text-center text-slate-500">هنوز فاکتوری برای این لیست صادر نشده است.</td></tr>
-                  <tr v-for="invoice in summary?.invoices" :key="invoice.id" class="border-t border-slate-200">
+                  <tr v-for="invoice in summary?.invoices" :key="invoice.id" class="border-t border-slate-100" :class="selectedInvoice?.id === invoice.id ? 'bg-emerald-50/60' : ''">
                     <td class="px-3 py-2 font-bold text-indigo-700">{{ invoice.invoice_number }}</td>
                     <td class="px-3 py-2">{{ invoice.invoice_type === 'PRIMARY' ? 'اصلی' : 'تکمیلی' }}</td>
                     <td class="px-3 py-2">{{ formatDateTime(invoice.issued_at) }}</td>
                     <td class="px-3 py-2 font-bold">{{ formatCurrency(invoice.final_amount_toman) }}</td>
-                    <td class="px-3 py-2">{{ settlementLabel(invoice.settlement_status) }}</td>
+                    <td class="px-3 py-2"><span class="rounded-full px-3 py-1 text-xs font-black" :class="invoice.settlement_status === 'PAID' ? 'bg-emerald-100 text-emerald-800' : invoice.settlement_status === 'PARTIAL' ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800'">{{ settlementLabel(invoice.settlement_status) }}</span></td>
                   </tr>
                 </tbody>
               </table>
             </div>
           </section>
 
-          <section class="rounded-lg border border-slate-200">
-            <h3 class="border-b border-slate-200 bg-slate-50 px-4 py-3 text-sm font-black text-slate-800">ثبت پرداخت جدید</h3>
-            <div class="grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3">
+          <section class="overflow-hidden rounded-3xl border border-emerald-100 bg-white shadow-sm">
+            <div class="border-b border-slate-100 px-5 py-4"><h3 class="text-base font-black text-[#204b44]">ثبت پرداخت جدید</h3><p class="mt-1 text-xs text-slate-500">مبلغ، روش پرداخت و زمان دریافت را وارد کنید.</p></div>
+            <div class="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3">
               <div class="space-y-1">
                 <label for="payment-amount" class="block text-sm font-semibold text-slate-700">مبلغ پرداخت (تومان)</label>
                 <div class="flex gap-2">
-                  <input id="payment-amount" v-model="form.amount_toman" type="number" min="1" inputmode="numeric" class="h-10 min-w-0 flex-1 rounded border border-slate-300 px-3" />
+                  <input id="payment-amount" v-model="form.amount_toman" type="number" min="1" inputmode="numeric" class="h-11 min-w-0 flex-1 rounded-xl border border-slate-200 bg-[#fbfdfc] px-3 outline-none focus:border-emerald-500" />
                   <button v-if="Number(summary?.balance_toman) > 0" type="button" class="app-button-secondary whitespace-nowrap px-2 text-xs" @click="form.amount_toman = String(summary.balance_toman)">کل مانده</button>
                 </div>
                 <p v-if="Number(form.amount_toman) > 0" class="text-xs font-bold text-emerald-700">{{ formatCurrency(form.amount_toman) }}</p>
               </div>
-              <label class="space-y-1"><span class="text-sm font-semibold text-slate-700">روش پرداخت</span><select v-model="form.payment_method" class="h-10 w-full rounded border border-slate-300 px-3 text-sm"><option value="CASH">نقدی</option><option value="POS">کارت‌خوان</option><option value="CARD_TRANSFER">کارت‌به‌کارت</option><option value="OTHER">سایر</option></select></label>
-              <label class="space-y-1"><span class="text-sm font-semibold text-slate-700">اتصال به فاکتور</span><select v-model="form.invoice_id" class="h-10 w-full rounded border border-slate-300 px-3 text-sm"><option value="">کل لیست / بیعانه</option><option v-for="invoice in summary?.invoices" :key="invoice.id" :value="invoice.id">{{ invoice.invoice_number }}</option></select></label>
-              <label class="space-y-1"><span class="text-sm font-semibold text-slate-700">شماره پیگیری</span><input v-model.trim="form.reference_number" type="text" maxlength="255" class="h-10 w-full rounded border border-slate-300 px-3" /></label>
+              <div class="space-y-1"><span class="text-sm font-semibold text-slate-700">روش پرداخت</span><CustomSelect v-model="form.payment_method" :options="paymentMethodOptions" :trigger-class="selectTriggerClass" /></div>
               <div class="payment-picker-field w-full space-y-1"><span class="text-sm font-semibold text-slate-700">تاریخ پرداخت</span><JalaliDatePicker v-model="form.paid_date" input-class="!h-10 bg-white" /></div>
               <div class="payment-picker-field w-full space-y-1"><span class="text-sm font-semibold text-slate-700">ساعت پرداخت</span><TimePicker24 v-model="form.paid_time" input-class="!h-10" /></div>
-              <label class="space-y-1 sm:col-span-2 lg:col-span-3"><span class="text-sm font-semibold text-slate-700">توضیحات</span><input v-model.trim="form.notes" type="text" maxlength="2000" class="h-10 w-full rounded border border-slate-300 px-3" /></label>
+              <label class="space-y-1 sm:col-span-2 lg:col-span-3"><span class="text-sm font-semibold text-slate-700">توضیحات</span><input v-model.trim="form.notes" type="text" maxlength="2000" class="h-11 w-full rounded-xl border border-slate-200 bg-[#fbfdfc] px-3 outline-none focus:border-emerald-500" /></label>
             </div>
             <p v-if="errorMessage" class="mx-4 mb-3 rounded bg-rose-50 px-3 py-2 text-sm text-rose-700">{{ errorMessage }}</p>
-            <div class="flex justify-end border-t border-slate-200 px-4 py-3"><button type="button" class="app-button-primary" :disabled="saving" @click="prepareRecord">ثبت پرداخت</button></div>
+            <div class="flex justify-end border-t border-slate-100 px-5 py-4"><button type="button" class="rounded-xl bg-gradient-to-l from-[#0a7662] to-[#095847] px-5 py-3 text-sm font-black text-white shadow-[0_8px_20px_-8px_rgba(4,120,87,0.75)] disabled:opacity-50" :disabled="saving" @click="prepareRecord">ثبت پرداخت</button></div>
           </section>
 
-          <details v-if="summary?.payments?.length" class="rounded-lg border border-slate-200 p-3 text-sm">
-            <summary class="cursor-pointer font-bold text-slate-700">سوابق پرداخت و ابطال</summary>
+          <details v-if="summary?.payments?.length" class="rounded-3xl border border-emerald-100 bg-white p-4 text-sm shadow-sm">
+            <summary class="cursor-pointer font-black text-[#204b44]">سوابق پرداخت و ابطال</summary>
             <div class="mt-3 space-y-2">
               <div v-for="payment in summary.payments" :key="payment.id" class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 py-2">
                 <span>{{ formatDateTime(payment.paid_at) }} — {{ formatCurrency(payment.amount_toman) }} — {{ methodLabel(payment.payment_method) }}</span>
@@ -82,15 +90,19 @@ import { reactive, ref, watch } from 'vue';
 import ConfirmModal from '../ConfirmModal.vue';
 import JalaliDatePicker from '../JalaliDatePicker.vue';
 import TimePicker24 from '../TimePicker24.vue';
+import CustomSelect from '../CustomSelect.vue';
 import { getCurrentPersianDate, toGregorianDate, toPersianDate } from '../../utils/dateConverter';
 
 const props = defineProps({
   isOpen: { type: Boolean, default: false },
   summary: { type: Object, default: null },
+  selectedInvoice: { type: Object, default: null },
   saving: { type: Boolean, default: false }
 });
 const emit = defineEmits(['close', 'record', 'void']);
-const form = reactive({ amount_toman: '', payment_method: 'CARD_TRANSFER', invoice_id: '', reference_number: '', paid_date: '', paid_time: '', notes: '' });
+const form = reactive({ amount_toman: '', payment_method: 'CARD_TRANSFER', paid_date: '', paid_time: '', notes: '' });
+const paymentMethodOptions = [{ value: 'CASH', label: 'نقدی' }, { value: 'POS', label: 'کارت‌خوان' }, { value: 'CARD_TRANSFER', label: 'کارت‌به‌کارت' }, { value: 'OTHER', label: 'سایر' }];
+const selectTriggerClass = 'h-11 rounded-xl border border-emerald-100 bg-[#f7fbf9] px-4 text-sm font-bold text-slate-800 shadow-sm transition hover:border-emerald-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-500';
 const pendingPayment = ref(null);
 const paymentToVoid = ref(null);
 const errorMessage = ref('');
@@ -108,8 +120,6 @@ function resetForm() {
   const today = getCurrentPersianDate();
   form.amount_toman = '';
   form.payment_method = 'CARD_TRANSFER';
-  form.invoice_id = '';
-  form.reference_number = '';
   form.paid_date = `${today.year}/${String(today.month).padStart(2, '0')}/${String(today.day).padStart(2, '0')}`;
   form.paid_time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   form.notes = '';
@@ -122,10 +132,8 @@ function prepareRecord() {
   if (!Number.isInteger(amount) || amount < 1) return setError('مبلغ پرداخت باید بیشتر از صفر باشد');
   if (!form.paid_date || !form.paid_time) return setError('تاریخ و ساعت پرداخت الزامی است');
   pendingPayment.value = {
-    invoice_id: form.invoice_id ? Number(form.invoice_id) : null,
     amount_toman: amount,
     payment_method: form.payment_method,
-    reference_number: form.reference_number || null,
     paid_at: `${toGregorianDate(form.paid_date)}T${form.paid_time}:00+03:30`,
     notes: form.notes || null
   };

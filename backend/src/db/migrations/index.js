@@ -18,6 +18,8 @@ const productTagMigration = require('./017-product-tag');
 const permanentInvoiceNumbersMigration = require('./018-permanent-invoice-numbers');
 const recalculateInvoiceIssueStatusMigration = require('./019-recalculate-invoice-issue-status');
 const separateEitaaIssuanceMigration = require('./020-separate-eitaa-issuance');
+const invoiceSendChannelsMigration = require('./021-invoice-send-channels');
+const persianProductDigitsMigration = require('./022-persian-product-digits');
 
 const migrations = [
   deliveryWorkflowMigration,
@@ -39,7 +41,9 @@ const migrations = [
   productTagMigration,
   permanentInvoiceNumbersMigration,
   recalculateInvoiceIssueStatusMigration,
-  separateEitaaIssuanceMigration
+  separateEitaaIssuanceMigration,
+  invoiceSendChannelsMigration,
+  persianProductDigitsMigration
 ];
 
 function ensureMigrationTable(db) {

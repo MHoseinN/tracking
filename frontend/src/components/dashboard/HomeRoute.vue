@@ -3,7 +3,7 @@
     <AppRouteHeader>
       <label class="app-filter-field w-full">
         <span class="app-filter-label">سال آماری</span>
-        <CustomSelect v-model="selectedYear" :options="yearOptions" trigger-class="app-filter-control" />
+        <CustomSelect v-model="selectedYear" :options="yearOptions" trigger-class="app-filter-control !h-9" />
       </label>
     </AppRouteHeader>
 
@@ -49,7 +49,7 @@
                 <th>شماره لیست</th>
                 <th>مشتری</th>
                 <th>تاریخ تحویل</th>
-                <th>وضعیت لیست</th>
+                <th>لیست</th>
                 <th>مبلغ فاکتور</th>
                 <th>جزئیات</th>
               </tr>

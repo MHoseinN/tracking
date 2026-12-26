@@ -2,7 +2,8 @@
   <div ref="tableSectionRef" class="space-y-5">
     <AppRouteHeader>
       <AppButton variant="primary" :loading="creatingList" @click="createCustomerList">لیست جدید برای مشتری</AppButton>
-      <AppButton :variant="view === 'account' ? 'primary' : 'secondary'" block @click="setView('account')">لیست‌ها</AppButton>
+      <AppButton :variant="view === 'account' ? 'primary' : 'secondary'" block @click="setView('account')">لیست‌ها
+      </AppButton>
       <AppButton :variant="view === 'stats' ? 'primary' : 'secondary'" block @click="setView('stats')">حساب</AppButton>
       <AppButton variant="secondary" block @click="router.push('/users')">بازگشت</AppButton>
     </AppRouteHeader>
@@ -10,47 +11,45 @@
     <CustomerSummaryPanel :customer="customer" :show-stats="view === 'stats'" :financial-status="financialStatus"
       :settled-amount="formatCurrency(summary.paid_total_toman)"
       :remaining-amount="formatCurrency(summary.balance_toman)"
-      :payable-amount="formatCurrency(summary.payable_total_toman)"
-      :invoice-count="formatNumber(summary.invoice_count)" :list-count="formatNumber(summary.list_count)"
-      :settled-percent="customerSettledPercent" :remaining-percent="customerRemainingPercent" :open="isCustomerInfoOpen"
-      :draft="customerProfileDraft" :notes="customerNotesDraft"
-      :account-status-select-options="accountStatusSelectOptions" :phone-duplicate-error="phoneDuplicateError"
-      :changed="customerFormChanged" :saving="customerFormSaving" @toggle="isCustomerInfoOpen = !isCustomerInfoOpen"
-      @update-field="updateProfileField" @update:notes="customerNotesDraft = $event" @save="saveCustomerForm" />
+      :payable-amount="formatCurrency(summary.payable_total_toman)" :invoice-count="formatNumber(summary.invoice_count)"
+      :list-count="formatNumber(summary.list_count)" :settled-percent="customerSettledPercent"
+      :remaining-percent="customerRemainingPercent" :open="isCustomerInfoOpen" :draft="customerProfileDraft"
+      :notes="customerNotesDraft" :account-status-select-options="accountStatusSelectOptions"
+      :phone-duplicate-error="phoneDuplicateError" :changed="customerFormChanged" :saving="customerFormSaving"
+      @toggle="isCustomerInfoOpen = !isCustomerInfoOpen" @update-field="updateProfileField"
+      @update:notes="customerNotesDraft = $event" @save="saveCustomerForm" />
 
     <AppTablePanel v-if="view === 'account'">
       <template #filters>
-        <AppFilterBar :expanded="filtersExpanded" collapsible columns-class="md:grid-cols-2 lg:grid-cols-4"
-          advanced-columns-class="md:grid-cols-2 lg:grid-cols-4" @update:expanded="filtersExpanded = $event">
+        <AppFilterBar class="customer-list-filters" columns-class="md:grid-cols-2 lg:grid-cols-7">
           <label class="app-filter-field"><span class="app-filter-label">جست‌وجوی لیست</span>
-            <input v-model.trim="searchQuery" class="app-filter-control" type="search"
-              placeholder="جست‌وجوی شماره لیست" /></label>
+            <input v-model.trim="searchQuery" class="app-filter-control !h-9" type="search"
+              placeholder="شماره لیست" /></label>
           <label class="app-filter-field"><span class="app-filter-label">تاریخ تحویل</span>
-            <JalaliDatePicker v-model="deliveryDateFilter" input-class="app-filter-control !h-11" />
+            <JalaliDatePicker v-model="deliveryDateFilter" input-class="app-filter-control !h-9 !min-h-9" />
           </label>
           <label class="app-filter-field"><span class="app-filter-label">وضعیت لیست</span>
-            <CustomSelect v-model="listStatusFilter" :options="listStatusOptions" trigger-class="app-filter-control" />
+            <CustomSelect v-model="listStatusFilter" :options="listStatusOptions"
+              trigger-class="app-filter-control !h-9" />
+          </label>
+          <label class="app-filter-field"><span class="app-filter-label">وضعیت فاکتور</span>
+            <CustomSelect v-model="invoiceStatusFilter" :options="invoiceStatusOptions"
+              trigger-class="app-filter-control !h-9" />
           </label>
           <label class="app-filter-field"><span class="app-filter-label">وضعیت ارسال</span>
-            <CustomSelect v-model="sendStatusFilter" :options="sendStatusOptions" trigger-class="app-filter-control" />
+            <CustomSelect v-model="sendStatusFilter" :options="sendStatusOptions"
+              trigger-class="app-filter-control !h-9" />
           </label>
-          <template #advanced>
-            <label class="app-filter-field"><span class="app-filter-label">وضعیت فاکتور</span>
-              <CustomSelect v-model="invoiceStatusFilter" :options="invoiceStatusOptions"
-                trigger-class="app-filter-control" />
-            </label>
-            <label class="app-filter-field"><span class="app-filter-label">وضعیت تسویه</span>
-              <CustomSelect v-model="settlementStatusFilter" :options="settlementStatusOptions"
-                trigger-class="app-filter-control" />
-            </label>
-
-            <label class="app-filter-field"><span class="app-filter-label">جست‌وجوی مبلغ لیست / فاکتور</span>
-              <input v-model.trim="invoiceAmountFilter" class="app-filter-control" type="search" inputmode="numeric"
-                placeholder="مثلاً ۷۳۰٬۰۰۰" />
-            </label>
-          </template>
+          <label class="app-filter-field"><span class="app-filter-label">وضعیت تسویه</span>
+            <CustomSelect v-model="settlementStatusFilter" :options="settlementStatusOptions"
+              trigger-class="app-filter-control !h-9" />
+          </label>
+          <label class="app-filter-field"><span class="app-filter-label">مبلغ لیست / فاکتور</span>
+            <input v-model.trim="invoiceAmountFilter" class="app-filter-control !h-9" type="search" inputmode="numeric"
+              placeholder="مثلاً ۷۳۰٬۰۰۰" />
+          </label>
           <template #actions>
-            <AppButton variant="secondary" @click="clearFilters">پاک‌کردن فیلترها</AppButton>
+            <AppButton variant="secondary" size="sm" @click="clearFilters">پاک‌کردن فیلترها</AppButton>
           </template>
         </AppFilterBar>
       </template>
@@ -67,7 +66,7 @@
                 <span class="customer-list-sort__icon" aria-hidden="true">{{ sortIcon('deliveredAt') }}</span>
               </button>
             </th>
-            <th>وضعیت لیست</th>
+            <th>لیست</th>
             <th>فاکتور</th>
             <th>ارسال</th>
             <th>تسویه</th>
@@ -81,7 +80,9 @@
           </tr>
         </template>
 
-        <tr v-for="(list, index) in paginatedLists" :key="list.id" class="app-table-row">
+        <tr v-for="(list, index) in paginatedLists" :key="list.id" class="app-table-row customer-list-row" tabindex="0"
+          :aria-label="`باز کردن لیست ${displayListNumber(list)}`" @click="openListRow($event, list)"
+          @keydown.enter.self="router.push(`/lists/${list.id}`)">
           <td class="text-center font-bold text-slate-500">{{ formatNumber(rowStartIndex + index + 1) }}</td>
           <td class="text-center font-black text-slate-800">{{ displayListNumber(list) }}</td>
           <td>{{ formatDate(list.delivered_at) }}</td>
@@ -90,8 +91,9 @@
               :aria-label="`مدیریت وضعیت لیست ${displayListNumber(list)}`" @click="manageListStatus(list)" />
           </td>
           <td>
-            <AppStatusButton group="invoice" :status="invoiceWorkflowStatus(list)" :loading="isActionLoading(list, 'invoice')"
-              :aria-label="`مدیریت فاکتور ${displayListNumber(list)}`" @click="manageInvoice(list)" />
+            <AppStatusButton group="invoice" :status="invoiceWorkflowStatus(list)"
+              :loading="isActionLoading(list, 'invoice')" :aria-label="`مدیریت فاکتور ${displayListNumber(list)}`"
+              @click="manageInvoice(list)" />
           </td>
           <td>
             <AppStatusButton v-if="hasIssuedInvoice(list)" group="send" :status="list.invoice_send_status"
@@ -105,16 +107,25 @@
               @click="openSettlement(list)" />
             <AppStatusBadge v-else group="settlement" :status="list.settlement_status" />
           </td>
-          <td class="font-black text-slate-800">{{ list.status !== 'DRAFT' ? formatCurrency(list.payable_total_toman) : '—' }}
+          <td class="font-black text-slate-800">{{ list.status !== 'DRAFT' ? formatCurrency(list.payable_total_toman) :
+            '—' }}
           </td>
           <td>
-            <AppIconButton label="مشاهده جزئیات" size="sm" @click="router.push(`/lists/${list.id}`)">
-              <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
-                <circle cx="5" cy="12" r="1.7" />
-                <circle cx="12" cy="12" r="1.7" />
-                <circle cx="19" cy="12" r="1.7" />
-              </svg>
-            </AppIconButton>
+            <div class="customer-list-actions">
+              <AppIconButton label="مشاهده جزئیات" size="sm" @click="router.push(`/lists/${list.id}`)">
+                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <circle cx="5" cy="12" r="1.7" />
+                  <circle cx="12" cy="12" r="1.7" />
+                  <circle cx="19" cy="12" r="1.7" />
+                </svg>
+              </AppIconButton>
+              <AppIconButton label="حذف رکورد" size="sm" variant="danger" @click="listToDelete = list">
+                <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M6 7h12m-9 0V5h6v2m-8 0 1 13h8l1-13M10 11v5m4-5v5" />
+                </svg>
+              </AppIconButton>
+            </div>
           </td>
         </tr>
       </AppDataTable>
@@ -125,10 +136,15 @@
       </template>
     </AppTablePanel>
 
+    <ConfirmModal :is-open="Boolean(listToDelete)" title="حذف رکورد لیست"
+      :message="`آیا از حذف لیست شماره ${listToDelete ? displayListNumber(listToDelete) : ''} مطمئن هستید؟`"
+      :loading="deleting" confirm-text="بله، حذف شود" loading-text="در حال حذف..." @confirm="confirmDelete"
+      @cancel="listToDelete = null" />
     <DeliveryInvoiceIssueModal :is-open="showInvoiceIssueModal" :preview="invoicePreview" :saving="issuingInvoice"
       @close="closeInvoiceIssueModal" @issue="handleIssueInvoice" @exclude="handleExcludeInvoiceItems" />
-    <DeliveryInvoiceSendModal :is-open="showInvoiceSendModal" :invoice="sendInvoice" :list-id="sendTargetList?.id" :saving="updatingSendStatus"
-      @close="closeInvoiceSendModal" @save="handleInvoiceSend" @eitaa-updated="handleEitaaUpdated" @request-unsent="invoiceToResetSend = sendInvoice" />
+    <DeliveryInvoiceSendModal :is-open="showInvoiceSendModal" :invoice="sendInvoice" :list-id="sendTargetList?.id"
+      :saving="updatingSendStatus" @close="closeInvoiceSendModal" @save="handleInvoiceSend"
+      @eitaa-updated="handleEitaaUpdated" @request-unsent="invoiceToResetSend = sendInvoice" />
     <DeliverySettlementModal :is-open="showSettlementModal" :summary="settlementSummary" :saving="settlementSaving"
       @close="showSettlementModal = false" @record="handleRecordPayment" @void="handleVoidPayment" />
     <ConfirmModal :is-open="Boolean(invoiceToResetSend)" title="لغو وضعیت ارسال فاکتور"
@@ -206,7 +222,8 @@ const customerSettledPercent = computed(() => customerInvoicedTotal.value > 0
 const customerRemainingPercent = computed(() => customerInvoicedTotal.value > 0
   ? Math.min(100, Math.round((Number(summary.value.balance_toman || 0) / customerInvoicedTotal.value) * 100)) : 0);
 const searchQuery = ref('');
-const filtersExpanded = ref(false);
+const listToDelete = ref(null);
+const deleting = ref(false);
 const deliveryDateFilter = ref('');
 const listStatusFilter = ref('all');
 const invoiceStatusFilter = ref('all');
@@ -316,6 +333,26 @@ function setActionLoading(list, action) {
 
 function isActionLoading(list, action) {
   return actionLoadingKey.value === `${list.id}:${action}`;
+}
+
+function openListRow(event, list) {
+  if (event.target instanceof Element
+    && event.target.closest('button, a, input, select, textarea, [role="button"]')) return;
+  router.push(`/lists/${list.id}`);
+}
+
+async function confirmDelete() {
+  if (!listToDelete.value || deleting.value) return;
+  deleting.value = true;
+  try {
+    const result = await deliveryListStore.deleteList(listToDelete.value.id);
+    if (!result.success) return toast.error(result.message);
+    listToDelete.value = null;
+    await loadWorkflow();
+    toast.success('رکورد لیست حذف شد');
+  } finally {
+    deleting.value = false;
+  }
 }
 
 async function manageListStatus(list) {
@@ -491,6 +528,19 @@ function formatDate(value) { return value ? toPersianDate(String(value).slice(0,
 </script>
 
 <style scoped>
+.customer-list-filters :deep(.app-filter-bar__primary) {
+  gap: .4rem;
+}
+
+.customer-list-filters :deep(.app-filter-control) {
+  padding-inline: .5rem;
+  font-size: .75rem;
+}
+
+.customer-list-filters :deep(.jalali-picker__input) {
+  padding-inline: 1.65rem;
+}
+
 .customer-lists-table :deep(.app-table) {
   width: 100%;
   table-layout: fixed;
@@ -498,6 +548,22 @@ function formatDate(value) { return value ? toPersianDate(String(value).slice(0,
 
 .customer-lists-table :deep(.app-table-wrapper) {
   overflow-x: hidden;
+}
+
+.customer-lists-table :deep(.customer-list-row) {
+  cursor: pointer;
+}
+
+.customer-lists-table :deep(.customer-list-row:focus-visible) {
+  outline: 2px solid #0f766e;
+  outline-offset: -2px;
+}
+
+.customer-list-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .35rem;
 }
 
 .customer-lists-table :deep(th),

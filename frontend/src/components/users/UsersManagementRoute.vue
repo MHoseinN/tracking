@@ -17,7 +17,7 @@
             <CustomSelect v-model="financialFilter" :options="financialFilterOptions" trigger-class="app-filter-control" /></label>
           <label class="app-filter-field"><span class="app-filter-label">وضعیت شماره تماس</span>
             <CustomSelect v-model="phoneFilter" :options="phoneFilterOptions" trigger-class="app-filter-control" /></label>
-          <template #actions><AppButton variant="secondary" @click="clearFilters">پاک‌کردن فیلترها</AppButton></template>
+          <template #actions><AppButton variant="secondary" size="sm" @click="clearFilters">پاک‌کردن فیلترها</AppButton></template>
         </AppFilterBar>
       </template>
       <AppDataTable class="customers-table" :column-count="9" :loading="loading" :empty="!sortedRows.length"

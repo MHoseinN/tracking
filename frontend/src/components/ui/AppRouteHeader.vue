@@ -1,6 +1,10 @@
 <template>
   <header class="app-shell__page-heading">
-    <h1>{{ String(title || route.meta.title || '').trim() }}</h1>
+    <div v-if="$slots['title-suffix']" class="app-route-heading-title">
+      <h1>{{ String(title || route.meta.title || '').trim() }}</h1>
+      <slot name="title-suffix" />
+    </div>
+    <h1 v-else>{{ String(title || route.meta.title || '').trim() }}</h1>
     <div v-if="$slots.default" class="app-route-actions">
       <slot />
     </div>

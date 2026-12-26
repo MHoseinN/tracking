@@ -69,7 +69,7 @@
       </div>
 
       <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
-        <input v-model.trim="createSearch" type="search" class="app-input h-10 max-w-md"
+        <input v-model.trim="createSearch" type="search" class="app-input h-9 max-w-md"
           placeholder="جست‌وجوی نام محصول یا دسته‌بندی" />
         <div class="flex items-center gap-2 text-sm">
           <span class="text-slate-500">تعداد تغییر:</span>

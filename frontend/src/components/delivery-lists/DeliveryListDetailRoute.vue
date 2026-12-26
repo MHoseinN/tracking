@@ -1,13 +1,21 @@
 <template>
   <div>
     <AppRouteHeader>
+      <template #title-suffix>
+        <DeliveryListSaveIndicators v-if="list" :list-number="editorRef?.loadedListNumber || list.list_number"
+          :status-text="editorRef?.saveStatusText || ''" :status-class="editorRef?.saveStatusClass || ''" />
+      </template>
+      <button v-if="list && list.status !== 'DRAFT'" type="button"
+        class="detail-action detail-action--primary"
+        :disabled="!editorRef?.hasUnsavedChanges || editorRef?.finalizing"
+        @click="editorRef?.openFinalizeConfirm()">{{ editorRef?.finalizing ? 'در حال ذخیره...' : 'ذخیره' }}</button>
       <button v-if="list?.status === 'DRAFT'" type="button"
         class="detail-action detail-action--primary"
         @click="requestFinalizeDelivery">ثبت نهایی تحویل</button>
       <button v-if="canIssueInvoice" type="button" class="detail-action detail-action--primary"
         :disabled="loadingInvoicePreview" @click="openInvoiceModal">{{ loadingInvoicePreview ? 'در حال آماده‌سازی...' : 'ثبت فاکتور' }}</button>
       <button type="button" class="detail-action detail-action--payment"
-        :disabled="loadingSettlement" @click="openSettlement">
+        :disabled="loadingSettlement" @click="openSettlement()">
         {{ loadingSettlement ? 'در حال دریافت...' : 'پرداخت' }}
       </button>
       <button v-if="list?.invoices?.length" type="button" class="detail-action detail-action--quiet" @click="scrollToInvoices">فاکتورها</button>
@@ -35,14 +43,16 @@
         <div class="invoice-panel-heading"><div><h3>فاکتورهای ثبت‌شده لیست</h3></div><span class="invoice-count">{{ formatNumber(list.invoices.length) }} فاکتور</span></div>
         <div class="invoice-table-wrap">
           <table class="invoice-table">
-            <thead><tr><th v-for="heading in ['شماره فاکتور','شماره رزرو','فاکتور','تاریخ ثبت','مبلغ نهایی','فاکتور  ','ارسال به مشتری','عملیات']" :key="heading">{{ heading }}</th></tr></thead>
+            <thead><tr><th v-for="heading in ['شماره فاکتور','شماره رزرو','فاکتور','تاریخ ثبت','مبلغ نهایی','فاکتور  ','ارسال به مشتری','تسویه / پرداخت','عملیات']" :key="heading">{{ heading }}</th></tr></thead>
             <tbody><tr v-for="invoice in list.invoices" :key="invoice.id">
               <td><strong class="invoice-number">{{ invoice.invoice_number }}</strong></td>
               <td><span class="invoice-reservation-number">{{ list.list_number || '—' }}</span></td>
               <td><span class="invoice-type">{{ invoice.invoice_type === 'PRIMARY' ? 'اصلی' : 'پیوست' }}</span></td>
               <td class="invoice-date">{{ formatDateTime(invoice.issued_at) }}</td>
               <td><strong class="invoice-amount">{{ formatCurrency(invoice.final_amount_toman) }}</strong></td>
-              <td><span class="invoice-issue-status" :class="invoice.eitaa_issued_at ? 'invoice-issue-status--done' : 'invoice-issue-status--pending'"><span class="invoice-status-dot"></span>{{ invoice.eitaa_issued_at ? 'صادرشده' : 'در انتظار صدور' }}</span></td>
+              <td><button type="button" class="invoice-issue-status" :class="invoice.eitaa_issued_at ? 'invoice-issue-status--done' : 'invoice-issue-status--pending'"
+                :disabled="loadingEitaaInvoiceId === invoice.id" :aria-label="`صدور فاکتور ${invoice.invoice_number} در ایتا`"
+                @click="openInvoiceEitaa(invoice)"><span class="invoice-status-dot"></span>{{ loadingEitaaInvoiceId === invoice.id ? 'در حال دریافت...' : (invoice.eitaa_issued_at ? 'صادرشده' : 'در انتظار صدور') }}</button></td>
               <td>
                 <button type="button" class="invoice-send-status"
                   :class="invoiceSendStatusMeta(invoice.send_status).className"
@@ -50,6 +60,10 @@
                   {{ loadingSendInvoiceId === invoice.id ? 'در حال دریافت...' : invoiceSendStatusMeta(invoice.send_status).label }}
                 </button>
               </td>
+              <td><button type="button" class="invoice-settlement-status"
+                :class="`invoice-settlement-status--${(invoice.settlement_status || 'UNPAID').toLowerCase()}`"
+                :disabled="loadingSettlement" :aria-label="`پرداخت و تسویه فاکتور ${invoice.invoice_number}`"
+                @click="openSettlement(invoice)">{{ loadingSettlement && settlementInvoice?.id === invoice.id ? 'در حال دریافت...' : settlementStatusLabel(invoice.settlement_status) }}</button></td>
               <td>
                 <div class="invoice-row-actions">
                   <button type="button" class="invoice-icon-button" :disabled="openingInvoiceId === invoice.id" title="مشاهده و ویرایش" :aria-label="`مشاهده و ویرایش فاکتور ${invoice.invoice_number}`" @click="openIssuedInvoice(invoice)"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
@@ -102,11 +116,13 @@
       :downloading="Boolean(downloadingInvoiceId)" @close="closeIssuedInvoiceModal"
       @save="handleUpdateIssuedInvoice($event, false)" @save-download="handleUpdateIssuedInvoice($event, true)"
       @download="downloadPreparedInvoice" />
-    <DeliveryInvoiceSendModal :is-open="showInvoiceSendModal" :invoice="sendInvoice" :list-id="list?.id"
+    <DeliveryInvoiceEitaaModal :is-open="showInvoiceEitaaModal" :invoice="eitaaInvoice" :list-id="list?.id"
+      @close="closeInvoiceEitaaModal" @eitaa-updated="handleEitaaUpdated" @edit-invoice="openInvoiceRevision" />
+    <DeliveryInvoiceSendModal :is-open="showInvoiceSendModal" :invoice="sendInvoice"
       :saving="updatingSendStatus" @close="closeInvoiceSendModal"
-      @save="handleInvoiceSend" @eitaa-updated="handleEitaaUpdated" @request-unsent="invoiceToResetSend = sendInvoice" />
+      @save="handleInvoiceSend" @request-unsent="invoiceToResetSend = sendInvoice" />
     <DeliverySettlementModal :is-open="showSettlementModal" :summary="settlementSummary" :saving="settlementSaving"
-      @close="showSettlementModal = false" @record="handleRecordPayment" @void="handleVoidPayment" />
+      :selected-invoice="settlementInvoice" @close="showSettlementModal = false" @record="handleRecordPayment" @void="handleVoidPayment" />
     <ConfirmModal :is-open="Boolean(invoiceToResetSend)" title="لغو وضعیت ارسال فاکتور"
       :message="`فاکتور ${invoiceToResetSend?.invoice_number || ''} دوباره به وضعیت «ارسال‌نشده» برگردد؟ این عملیات در تاریخچه ثبت می‌شود.`"
       :loading="updatingSendStatus" confirm-text="بله، ارسال‌نشده شود" loading-text="در حال ثبت..."
@@ -129,9 +145,11 @@ import AppModal from '../ui/AppModal.vue';
 import DeliveryInvoiceIssueModal from './DeliveryInvoiceIssueModal.vue';
 import DeliveryProformaPreviewModal from './DeliveryProformaPreviewModal.vue';
 import DeliveryInvoicePreviewModal from './DeliveryInvoicePreviewModal.vue';
+import DeliveryInvoiceEitaaModal from './DeliveryInvoiceEitaaModal.vue';
 import DeliveryInvoiceSendModal from './DeliveryInvoiceSendModal.vue';
 import DeliverySettlementModal from './DeliverySettlementModal.vue';
 import DeliveryListDraftEditorRoute from './DeliveryListDraftEditorRoute.vue';
+import DeliveryListSaveIndicators from './DeliveryListSaveIndicators.vue';
 import { useDeliveryListStore } from '../../stores/deliveryListStore';
 import { toPersianDate } from '../../utils/dateConverter';
 
@@ -156,6 +174,7 @@ const loadingSettlement = ref(false);
 const settlementSaving = ref(false);
 const showSettlementModal = ref(false);
 const settlementSummary = ref(null);
+const settlementInvoice = ref(null);
 const downloadingInvoiceId = ref(null);
 const openingInvoiceId = ref(null);
 const loadingInvoicePdf = ref(false);
@@ -163,10 +182,15 @@ const editingInvoice = ref(false);
 const showIssuedInvoiceModal = ref(false);
 const selectedInvoice = ref(null);
 const invoicePdfBlob = ref(null);
+const invoicePdfFilename = ref('');
 const invoicePdfUrl = ref('');
 const showInvoiceSendModal = ref(false);
 const sendInvoice = ref(null);
 const loadingSendInvoiceId = ref(null);
+const showInvoiceEitaaModal = ref(false);
+const eitaaInvoice = ref(null);
+const loadingEitaaInvoiceId = ref(null);
+const revisionFromEitaa = ref(false);
 const updatingSendStatus = ref(false);
 const invoiceToResetSend = ref(null);
 const invoiceToDelete = ref(null);
@@ -281,7 +305,7 @@ async function handleIssueInvoice(payload) {
   list.value = result.data.list;
   showInvoiceModal.value = false;
   toast.success(`فاکتور ${result.data.invoice.invoice_number} ساخته شد؛ پس از ارسال، صدور آن ثبت می‌شود`);
-  await openInvoiceSend(result.data.invoice);
+  await openInvoiceEitaa(result.data.invoice);
 }
 
 async function handleExcludeInvoiceItems(ids) {
@@ -295,8 +319,9 @@ async function handleExcludeInvoiceItems(ids) {
   toast.success('اقلام بدون هزینه ثبت شدند و در سابقه برگشت باقی ماندند');
 }
 
-async function openSettlement() {
+async function openSettlement(invoice = null) {
   if (loadingSettlement.value) return;
+  settlementInvoice.value = invoice && typeof invoice === 'object' ? invoice : null;
   loadingSettlement.value = true;
   const result = await listStore.getSettlement(list.value.id);
   loadingSettlement.value = false;
@@ -313,6 +338,7 @@ async function handleRecordPayment(payload) {
   if (!result.success) return toast.error(result.message);
   settlementSummary.value = result.data;
   list.value.settlement_status = result.data.list.settlement_status;
+  syncInvoiceSettlementStatuses(result.data);
   toast.success('پرداخت ثبت شد');
 }
 
@@ -324,7 +350,19 @@ async function handleVoidPayment(paymentId) {
   if (!result.success) return toast.error(result.message);
   settlementSummary.value = result.data;
   list.value.settlement_status = result.data.list.settlement_status;
+  syncInvoiceSettlementStatuses(result.data);
   toast.success('پرداخت باطل شد و وضعیت تسویه دوباره محاسبه شد');
+}
+
+function syncInvoiceSettlementStatuses(summary) {
+  const statuses = new Map((summary?.invoices || []).map((invoice) => [invoice.id, invoice.settlement_status]));
+  for (const invoice of list.value?.invoices || []) {
+    if (statuses.has(invoice.id)) invoice.settlement_status = statuses.get(invoice.id);
+  }
+}
+
+function settlementStatusLabel(status) {
+  return ({ UNPAID: 'تسویه‌نشده', PARTIAL: 'تسویه جزئی', PAID: 'تسویه کامل' })[status] || 'تسویه‌نشده';
 }
 
 async function openIssuedInvoice(invoice) {
@@ -341,7 +379,7 @@ async function openIssuedInvoice(invoice) {
   if (!detailResult.success) return toast.error(detailResult.message);
   selectedInvoice.value = detailResult.data;
   invoicePreview.value = previewResult.success ? previewResult.data : null;
-  if (pdfResult.success) setInvoicePdfBlob(pdfResult.data);
+  if (pdfResult.success) setInvoicePdfBlob(pdfResult.data, pdfResult.filename);
   else {
     releaseInvoicePdfUrl();
     toast.error(pdfResult.message);
@@ -363,6 +401,11 @@ async function handleUpdateIssuedInvoice(payload, downloadAfter) {
   toast.success('تغییرات فاکتور ذخیره شد');
   const refreshed = await refreshInvoicePdf();
   if (downloadAfter && refreshed) await downloadPreparedInvoice();
+  if (revisionFromEitaa.value) {
+    const revisedInvoice = selectedInvoice.value;
+    closeIssuedInvoiceModal();
+    await openInvoiceEitaa(revisedInvoice);
+  }
 }
 
 async function confirmDeleteInvoice() {
@@ -387,6 +430,25 @@ async function openInvoiceSend(invoice) {
   showInvoiceSendModal.value = true;
 }
 
+async function openInvoiceEitaa(invoice) {
+  if (loadingEitaaInvoiceId.value) return;
+  loadingEitaaInvoiceId.value = invoice.id;
+  const result = await listStore.getInvoice(list.value.id, invoice.id);
+  loadingEitaaInvoiceId.value = null;
+  if (!result.success) return toast.error(result.message);
+  eitaaInvoice.value = result.data;
+  showInvoiceEitaaModal.value = true;
+}
+
+async function openInvoiceRevision() {
+  if (!eitaaInvoice.value) return;
+  const invoice = eitaaInvoice.value;
+  closeInvoiceEitaaModal();
+  revisionFromEitaa.value = true;
+  await openIssuedInvoice(invoice);
+  if (!showIssuedInvoiceModal.value) revisionFromEitaa.value = false;
+}
+
 async function handleInvoiceSend(payload) {
   if (updatingSendStatus.value || !sendInvoice.value) return;
   updatingSendStatus.value = true;
@@ -400,8 +462,13 @@ async function handleInvoiceSend(payload) {
 
 function handleEitaaUpdated(result) {
   list.value = result.list;
-  sendInvoice.value = result.invoice;
+  eitaaInvoice.value = result.invoice;
   toast.success(result.invoice.eitaa_issued_at ? 'صدور فاکتور در ایتا تأیید شد' : 'نتیجه ارسال به ایتا ثبت شد');
+}
+
+function closeInvoiceEitaaModal() {
+  showInvoiceEitaaModal.value = false;
+  eitaaInvoice.value = null;
 }
 
 async function confirmResetInvoiceSend() {
@@ -437,7 +504,7 @@ async function refreshInvoicePdf() {
     toast.error(result.message);
     return false;
   }
-  setInvoicePdfBlob(result.data);
+  setInvoicePdfBlob(result.data, result.filename);
   return true;
 }
 
@@ -448,7 +515,7 @@ async function downloadPreparedInvoice() {
   const url = URL.createObjectURL(invoicePdfBlob.value);
   const anchor = document.createElement('a');
   anchor.href = url;
-  anchor.download = `invoice-${selectedInvoice.value.invoice_number}.pdf`;
+  anchor.download = invoicePdfFilename.value;
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
@@ -457,9 +524,10 @@ async function downloadPreparedInvoice() {
   toast.success('فایل PDF فاکتور دانلود شد');
 }
 
-function setInvoicePdfBlob(blob) {
+function setInvoicePdfBlob(blob, filename) {
   releaseInvoicePdfUrl();
   invoicePdfBlob.value = blob;
+  invoicePdfFilename.value = filename;
   invoicePdfUrl.value = URL.createObjectURL(blob);
 }
 
@@ -467,11 +535,13 @@ function releaseInvoicePdfUrl() {
   if (invoicePdfUrl.value) URL.revokeObjectURL(invoicePdfUrl.value);
   invoicePdfUrl.value = '';
   invoicePdfBlob.value = null;
+  invoicePdfFilename.value = '';
 }
 
 function closeIssuedInvoiceModal() {
   showIssuedInvoiceModal.value = false;
   selectedInvoice.value = null;
+  revisionFromEitaa.value = false;
   releaseInvoicePdfUrl();
 }
 
@@ -671,7 +741,7 @@ function formatAuditDateTime(value) {
 .invoice-panel-heading p { margin-top: .2rem; color: #64748b; font-size: .73rem; }
 .invoice-count { flex: none; padding: .35rem .7rem; border-radius: 999px; background: #e6f4ed; color: #08745d; font-size: .72rem; font-weight: 800; }
 .invoice-table-wrap { padding: 1rem 1.25rem 1.25rem; overflow-x: auto; }
-.invoice-table { width: 100%; min-width: 990px; border: 1px solid #e5ece8; border-collapse: separate; border-spacing: 0; border-radius: .75rem; overflow: hidden; }
+.invoice-table { width: 100%; min-width: 1100px; border: 1px solid #e5ece8; border-collapse: separate; border-spacing: 0; border-radius: .75rem; overflow: hidden; }
 .invoice-table th { padding: .85rem .95rem; background: #f3f7f5; color: #466258; font-size: .72rem; font-weight: 800; text-align: right; white-space: nowrap; }
 .invoice-table td { padding: .95rem; border-top: 1px solid #eaf0ec; color: #334155; font-size: .82rem; vertical-align: middle; }
 .invoice-table tbody tr { background: white; transition: background .15s; }
@@ -685,9 +755,19 @@ function formatAuditDateTime(value) {
 .invoice-issue-status, .invoice-send-status { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-height: 2rem; padding: .3rem .65rem; border-radius: 999px; font-size: .73rem; font-weight: 800; white-space: nowrap; }
 .invoice-issue-status--done { color: #047857; background: #e8f7ef; }
 .invoice-issue-status--pending { color: #a16207; background: #fff6e3; }
+.invoice-issue-status { cursor: pointer; border: 0; }
+.invoice-issue-status:hover:not(:disabled) { filter: brightness(.96); }
+.invoice-issue-status:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.invoice-issue-status:disabled { opacity: .6; cursor: wait; }
 .invoice-status-dot { width: .4rem; height: .4rem; border-radius: 50%; background: currentColor; }
 .invoice-send-status { border-width: 1px; cursor: pointer; }
 .invoice-send-status:hover { filter: brightness(.97); }
+.invoice-settlement-status { min-height: 2rem; padding: .3rem .7rem; border-radius: 999px; font-size: .73rem; font-weight: 800; white-space: nowrap; border: 1px solid transparent; cursor: pointer; }
+.invoice-settlement-status--unpaid { color: #9a3412; background: #fff7ed; border-color: #fed7aa; }
+.invoice-settlement-status--partial { color: #92400e; background: #fffbeb; border-color: #fde68a; }
+.invoice-settlement-status--paid { color: #047857; background: #ecfdf5; border-color: #a7f3d0; }
+.invoice-settlement-status:hover:not(:disabled) { filter: brightness(.96); }
+.invoice-settlement-status:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .invoice-row-actions { display: flex; align-items: center; gap: .4rem; }
 .invoice-icon-button { display: inline-flex; align-items: center; justify-content: center; width: 2.2rem; height: 2.2rem; border: 1px solid #dce7e1; border-radius: .55rem; background: #f6faf8; color: #276b57; transition: background .15s, border-color .15s; }
 .invoice-icon-button:hover:not(:disabled) { background: #e8f5ed; border-color: #a8cdbb; }

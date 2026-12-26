@@ -7,12 +7,10 @@
 
     <AppTablePanel>
       <template #filters>
-        <AppFilterBar :expanded="filtersExpanded" collapsible columns-class="md:grid-cols-3"
-          advanced-columns-class="md:grid-cols-2 xl:grid-cols-4" @update:expanded="filtersExpanded = $event">
+        <AppFilterBar columns-class="md:grid-cols-2 lg:grid-cols-5">
           <label class="app-filter-field"><span class="app-filter-label">جست‌وجو</span>
             <input v-model.trim="search" type="search" class="app-filter-control"
               placeholder="نام محصول، شماره اموال، مشتری یا شرح ایراد" /></label>
-          <template #advanced>
           <label class="app-filter-field"><span class="app-filter-label">وضعیت</span>
             <CustomSelect v-model="statusFilter" :options="statusOptions" trigger-class="app-filter-control" /></label>
           <label class="app-filter-field"><span class="app-filter-label">منبع پرونده</span>
@@ -21,8 +19,7 @@
             <CustomSelect v-model="repairerFilter" :options="repairerOptions" trigger-class="app-filter-control" /></label>
           <label class="app-filter-field"><span class="app-filter-label">ترتیب تاریخ خسارت</span>
             <CustomSelect v-model="sortOrder" :options="sortOptions" trigger-class="app-filter-control" /></label>
-          </template>
-          <template #actions><AppButton variant="secondary" @click="clearFilters">پاک‌کردن فیلترها</AppButton></template>
+          <template #actions><AppButton variant="secondary" size="sm" @click="clearFilters">پاک‌کردن فیلترها</AppButton></template>
         </AppFilterBar>
       </template>
       <AppDataTable class="damage-assets-table" :column-count="9" :loading="loading" :empty="!filteredAssets.length"
@@ -178,7 +175,7 @@ const toast = useToast();
 const statuses = { NEEDS_FOLLOW_UP: 'نیاز به پیگیری', REPAIR: 'در تعمیر', RETURNED: 'برگشته از تعمیر', DAMAGE_ASSESSED: 'در انتظار ثبت فاکتور خسارت', INVOICED: 'تعیین خسارت (فاکتور صادر شد)', COMPLETED: 'تکمیل' };
 const actionTitles = { send: 'ارسال به تعمیر', return: 'برگشت از تعمیر', resolve: 'رفع مشکل و تکمیل', assess: 'ثبت مبلغ خسارت', details: 'ویرایش پرونده' };
 const assets = ref([]), repairers = ref([]), products = ref([]), customers = ref([]), customerInvoices = ref([]);
-const loading = ref(false), busy = ref(false), formError = ref(''), createOpen = ref(false), filtersExpanded = ref(false);
+const loading = ref(false), busy = ref(false), formError = ref(''), createOpen = ref(false);
 const selectedAsset = ref(null), actionAsset = ref(null), actionKind = ref(''), tableRef = ref(null);
 const assetToDelete = ref(null);
 const search = ref(''), statusFilter = ref('all'), sourceFilter = ref('all'), repairerFilter = ref('all'), sortOrder = ref('newest');
