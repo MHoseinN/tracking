@@ -20,6 +20,23 @@ const routes = [
     }
   },
   {
+    path: '/reports/products',
+    name: 'ProductReport',
+    component: () => import('./components/dashboard/ProductReportRoute.vue'),
+    meta: { requiresAuth: true, title: 'گزارش محصولات' }
+  },
+  {
+    path: '/reports/daily-finance',
+    name: 'DailyFinance',
+    component: () => import('./components/dashboard/DailyFinanceRoute.vue'),
+    meta: { requiresAuth: true, title: 'گزارش مالی روزانه' }
+  },
+  {
+    path: '/activity', name: 'Activity',
+    component: () => import('./components/admins/ActivityRoute.vue'),
+    meta: { requiresAuth: true, roles: ['MANAGER'], title: 'تاریخچه عملیات' }
+  },
+  {
     path: '/customer/:id',
     name: 'CustomerDetail',
     component: () => import('./components/customers/CustomerDetailRoute.vue'),

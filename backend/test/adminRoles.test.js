@@ -105,6 +105,24 @@ test('deleted admin is hidden and its former username can be reused', () => {
   }
 });
 
+test('deleted admin restores original account state and rejects a reused username', () => {
+  const db = createDatabase();
+  try {
+    const service = createAdminService(db);
+    const first = service.createAdmin({ username: 'operator', password: 'secret12', display_name: 'Operator' });
+    service.setAdminStatus(first.id, false);
+    service.deleteAdmin(first.id);
+    const restored = service.restoreAdmin(first.id, 'operator', false);
+    assert.equal(restored.username, 'operator');
+    assert.equal(restored.is_active, false);
+    assert.equal(service.listInternalUsers().some((user) => user.id === first.id), true);
+    service.deleteAdmin(first.id);
+    service.createAdmin({ username: 'operator', password: 'secret34', display_name: 'New operator' });
+    assert.throws(() => service.restoreAdmin(first.id, 'operator', false),
+      (error) => error instanceof AdminServiceError && error.statusCode === 409);
+  } finally { db.close(); }
+});
+
 test('role middleware allows manager and rejects admin', () => {
   const middleware = requireRole('MANAGER');
   let nextCalled = false;

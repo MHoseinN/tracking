@@ -1,7 +1,7 @@
 <template>
   <Teleport to="body">
     <div v-if="isOpen" class="fixed inset-0 z-[150] flex items-center justify-center bg-slate-950/65 p-3 backdrop-blur-sm sm:p-6" @click.self="emit('close')">
-      <div class="flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden rounded-[28px] border border-white/70 bg-[#f7faf9] shadow-[0_32px_90px_-22px_rgba(13,50,45,0.6)]">
+      <div class="ops-dialog flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden rounded-[28px] border border-white/70 bg-[#f7faf9] shadow-[0_32px_90px_-22px_rgba(13,50,45,0.6)]">
         <header class="relative flex items-center justify-between overflow-hidden bg-gradient-to-l from-[#0b6358] via-[#14786a] to-[#214b5b] px-5 py-5 text-white sm:px-7">
           <div class="absolute -left-8 -top-20 h-48 w-48 rounded-full border border-white/15"></div>
           <div class="relative flex items-center gap-4">
@@ -52,6 +52,7 @@
                 <p v-if="Number(form.amount_toman) > 0" class="text-xs font-bold text-emerald-700">{{ formatCurrency(form.amount_toman) }}</p>
               </div>
               <div class="space-y-1"><span class="text-sm font-semibold text-slate-700">روش پرداخت</span><CustomSelect v-model="form.payment_method" :options="paymentMethodOptions" :trigger-class="selectTriggerClass" /></div>
+              <div class="space-y-1"><span class="text-sm font-semibold text-slate-700">حساب مقصد</span><CustomSelect v-model="form.bank_account_id" :options="bankAccountOptions" :trigger-class="selectTriggerClass" /></div>
               <div class="payment-picker-field w-full space-y-1"><span class="text-sm font-semibold text-slate-700">تاریخ پرداخت</span><JalaliDatePicker v-model="form.paid_date" input-class="!h-10 bg-white" /></div>
               <div class="payment-picker-field w-full space-y-1"><span class="text-sm font-semibold text-slate-700">ساعت پرداخت</span><TimePicker24 v-model="form.paid_time" input-class="!h-10" /></div>
               <label class="space-y-1 sm:col-span-2 lg:col-span-3"><span class="text-sm font-semibold text-slate-700">توضیحات</span><input v-model.trim="form.notes" type="text" maxlength="2000" class="h-11 w-full rounded-xl border border-slate-200 bg-[#fbfdfc] px-3 outline-none focus:border-emerald-500" /></label>
@@ -86,11 +87,12 @@
 </template>
 
 <script setup>
-import { reactive, ref, watch } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import ConfirmModal from '../ConfirmModal.vue';
 import JalaliDatePicker from '../JalaliDatePicker.vue';
 import TimePicker24 from '../TimePicker24.vue';
 import CustomSelect from '../CustomSelect.vue';
+import { settingsService } from '../../modules/settings/api/settings.service';
 import { getCurrentPersianDate, toGregorianDate, toPersianDate } from '../../utils/dateConverter';
 
 const props = defineProps({
@@ -100,7 +102,9 @@ const props = defineProps({
   saving: { type: Boolean, default: false }
 });
 const emit = defineEmits(['close', 'record', 'void']);
-const form = reactive({ amount_toman: '', payment_method: 'CARD_TRANSFER', paid_date: '', paid_time: '', notes: '' });
+const form = reactive({ amount_toman: '', payment_method: 'CARD_TRANSFER', bank_account_id: '', paid_date: '', paid_time: '', notes: '' });
+const bankAccounts = ref([]);
+const bankAccountOptions = computed(() => [{ value: '', label: 'انتخاب حساب' }, ...bankAccounts.value.filter((row) => row.is_active).map((row) => ({ value: row.id, label: row.label }))]);
 const paymentMethodOptions = [{ value: 'CASH', label: 'نقدی' }, { value: 'POS', label: 'کارت‌خوان' }, { value: 'CARD_TRANSFER', label: 'کارت‌به‌کارت' }, { value: 'OTHER', label: 'سایر' }];
 const selectTriggerClass = 'h-11 rounded-xl border border-emerald-100 bg-[#f7fbf9] px-4 text-sm font-bold text-slate-800 shadow-sm transition hover:border-emerald-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-500';
 const pendingPayment = ref(null);
@@ -108,7 +112,7 @@ const paymentToVoid = ref(null);
 const errorMessage = ref('');
 
 watch(() => props.isOpen, (open) => {
-  if (open) resetForm();
+  if (open) { resetForm(); settingsService.getBankAccounts().then((response) => { bankAccounts.value = response.data; }); }
   else { pendingPayment.value = null; paymentToVoid.value = null; }
 });
 watch(() => props.summary?.total_paid_toman, () => {
@@ -120,6 +124,7 @@ function resetForm() {
   const today = getCurrentPersianDate();
   form.amount_toman = '';
   form.payment_method = 'CARD_TRANSFER';
+  form.bank_account_id = '';
   form.paid_date = `${today.year}/${String(today.month).padStart(2, '0')}/${String(today.day).padStart(2, '0')}`;
   form.paid_time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   form.notes = '';
@@ -130,10 +135,12 @@ function prepareRecord() {
   errorMessage.value = '';
   const amount = Number(form.amount_toman);
   if (!Number.isInteger(amount) || amount < 1) return setError('مبلغ پرداخت باید بیشتر از صفر باشد');
+  if (form.payment_method !== 'CASH' && !form.bank_account_id) return setError('حساب مقصد را انتخاب کنید');
   if (!form.paid_date || !form.paid_time) return setError('تاریخ و ساعت پرداخت الزامی است');
   pendingPayment.value = {
     amount_toman: amount,
     payment_method: form.payment_method,
+    bank_account_id: form.bank_account_id || null,
     paid_at: `${toGregorianDate(form.paid_date)}T${form.paid_time}:00+03:30`,
     notes: form.notes || null
   };

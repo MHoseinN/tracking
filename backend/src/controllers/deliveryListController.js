@@ -151,6 +151,15 @@ function deleteIssuedInvoice(req, res) {
   } catch (error) { return handleError(error, res); }
 }
 
+function restoreIssuedInvoice(req, res) {
+  if (hasValidationErrors(req, res)) return undefined;
+  try {
+    const result = invoiceService.restoreInvoice(req.params.id, req.params.invoiceId, req.user.id);
+    deliveryListEvents.publish({ action: 'INVOICE_RESTORED', list_id: Number(req.params.id) });
+    return res.json(result);
+  } catch (error) { return handleError(error, res); }
+}
+
 function updateInvoiceSendStatus(req, res) {
   if (hasValidationErrors(req, res)) return undefined;
   try {
@@ -232,6 +241,15 @@ function voidPayment(req, res) {
     return res.json(result);
   }
   catch (error) { return handleError(error, res); }
+}
+
+function restorePayment(req, res) {
+  if (hasValidationErrors(req, res)) return undefined;
+  try {
+    const result = settlementService.restorePayment(req.params.id, req.params.paymentId, req.user.id);
+    deliveryListEvents.publish({ action: 'PAYMENT_RESTORED', list_id: Number(req.params.id) });
+    return res.json(result);
+  } catch (error) { return handleError(error, res); }
 }
 
 async function downloadInvoicePdf(req, res) {
@@ -330,6 +348,7 @@ module.exports = {
   getIssuedInvoice,
   updateIssuedInvoice,
   deleteIssuedInvoice,
+  restoreIssuedInvoice,
   updateInvoiceSendStatus,
   previewEitaaInvoice,
   sendEitaaInvoice,
@@ -338,6 +357,7 @@ module.exports = {
   getSettlement,
   recordPayment,
   voidPayment,
+  restorePayment,
   downloadProformaPdf,
   downloadInvoicePdf
 };

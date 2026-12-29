@@ -4,6 +4,17 @@ const { estimateListTotal } = require('../services/deliveryListDraftService');
 
 const ACCOUNT_STATUS_VALUES = ['خوش حساب', 'پرداخت نقدی', 'بد حساب'];
 
+function getCustomerCredits() {
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'customer_payments'").get()) return new Map();
+  return new Map(db.prepare(`SELECT cp.customer_id,
+    SUM(cp.amount_toman - COALESCE((SELECT SUM(a.amount_toman)
+      FROM customer_payment_allocations a WHERE a.customer_payment_id = cp.id), 0)
+      - COALESCE((SELECT SUM(a.amount_toman)
+      FROM customer_invoice_allocations a WHERE a.customer_payment_id = cp.id), 0)) AS credit
+    FROM customer_payments cp WHERE cp.voided_at IS NULL GROUP BY cp.customer_id`).all()
+    .map((row) => [Number(row.customer_id), Number(row.credit) || 0]));
+}
+
 function getUninvoicedEstimateByCustomer() {
   const rows = db.prepare(`
     SELECT dl.customer_id, dl.delivered_at, dl.expected_return_at,
@@ -97,12 +108,14 @@ function findCustomerByPhone(phone, excludedId = null) {
 // GET /api/customers
 function getAllCustomers(req, res) {
   try {
+    const accountCredits = getCustomerCredits();
     const uninvoicedEstimates = getUninvoicedEstimateByCustomer();
     const customers = db.prepare(`
       SELECT c.*,
              COALESCE(workflow.invoiced_total_toman, 0) AS workflow_invoiced_toman,
              COALESCE(paid.paid_total_toman, 0) AS paid_total_toman,
              COALESCE(legacy.legacy_balance_toman, 0) AS legacy_balance_toman,
+             COALESCE(standalone.standalone_balance_toman, 0) AS standalone_balance_toman,
              MAX(0, COALESCE(workflow.invoiced_total_toman, 0) - COALESCE(paid.paid_total_toman, 0))
                + COALESCE(legacy.legacy_balance_toman, 0) AS balance_toman,
              MAX(0, COALESCE(paid.paid_total_toman, 0) - COALESCE(workflow.invoiced_total_toman, 0))
@@ -124,12 +137,21 @@ function getAllCustomers(req, res) {
         GROUP BY dl.customer_id
       ) paid ON paid.customer_id = c.id
       LEFT JOIN (
-        SELECT customer_id, SUM(price) AS legacy_balance_toman
-        FROM invoices
-        WHERE delivery_list_id IS NULL AND invoice_type = 'LEGACY'
-          AND deleted_at IS NULL AND COALESCE(is_settled, 0) = 0
-        GROUP BY customer_id
+        SELECT i.customer_id, SUM(MAX(0, i.price - COALESCE((SELECT SUM(a.amount_toman)
+          FROM customer_invoice_allocations a JOIN customer_payments cp ON cp.id = a.customer_payment_id
+          WHERE a.invoice_id = i.id AND cp.voided_at IS NULL), 0))) AS legacy_balance_toman
+        FROM invoices i WHERE i.delivery_list_id IS NULL AND i.invoice_type = 'LEGACY'
+          AND i.deleted_at IS NULL AND COALESCE(i.is_settled, 0) = 0
+        GROUP BY i.customer_id
       ) legacy ON legacy.customer_id = c.id
+      LEFT JOIN (
+        SELECT i.customer_id, SUM(MAX(0, i.final_amount_toman - COALESCE((SELECT SUM(a.amount_toman)
+          FROM customer_invoice_allocations a JOIN customer_payments cp ON cp.id = a.customer_payment_id
+          WHERE a.invoice_id = i.id AND cp.voided_at IS NULL), 0))) AS standalone_balance_toman
+        FROM invoices i WHERE i.delivery_list_id IS NULL AND i.invoice_type <> 'LEGACY'
+          AND i.status = 'ISSUED' AND i.deleted_at IS NULL AND i.settlement_status <> 'PAID'
+        GROUP BY i.customer_id
+      ) standalone ON standalone.customer_id = c.id
       LEFT JOIN (
         SELECT customer_id, COUNT(*) AS open_list_count
         FROM delivery_lists
@@ -144,12 +166,14 @@ function getAllCustomers(req, res) {
       uninvoiced_estimate_toman: uninvoicedEstimates.get(Number(row.id)) || 0,
       paid_total_toman: Number(row.paid_total_toman) || 0,
       legacy_balance_toman: Number(row.legacy_balance_toman) || 0,
+      standalone_balance_toman: Number(row.standalone_balance_toman) || 0,
       balance_toman: Math.max(0, Number(row.workflow_invoiced_toman || 0)
         + (uninvoicedEstimates.get(Number(row.id)) || 0) - Number(row.paid_total_toman || 0))
-        + Number(row.legacy_balance_toman || 0),
+        + Number(row.legacy_balance_toman || 0) + Number(row.standalone_balance_toman || 0)
+        - (accountCredits.get(Number(row.id)) || 0),
       credit_toman: Math.max(0, Number(row.paid_total_toman || 0)
         - Number(row.workflow_invoiced_toman || 0)
-        - (uninvoicedEstimates.get(Number(row.id)) || 0)),
+        - (uninvoicedEstimates.get(Number(row.id)) || 0)) + (accountCredits.get(Number(row.id)) || 0),
       open_list_count: Number(row.open_list_count) || 0
     }));
     res.json(customers);
@@ -162,6 +186,7 @@ function getAllCustomers(req, res) {
 // GET /api/customers/overview
 function getCustomersOverview(req, res) {
   try {
+    const accountCredits = getCustomerCredits();
     const uninvoicedEstimates = getUninvoicedEstimateByCustomer();
     const rows = db.prepare(`
       SELECT
@@ -189,12 +214,17 @@ function getCustomersOverview(req, res) {
             AND i.status = 'ISSUED'
             AND i.deleted_at IS NULL
         ) AS total_invoices_amount,
-        (SELECT COALESCE(SUM(i.final_amount_toman), 0)
+        (SELECT COALESCE(SUM(MAX(0, i.final_amount_toman - COALESCE((SELECT SUM(a.amount_toman)
+             FROM customer_invoice_allocations a JOIN customer_payments cp ON cp.id = a.customer_payment_id
+             WHERE a.invoice_id = i.id AND cp.voided_at IS NULL), 0))), 0)
            FROM invoices i
           WHERE i.customer_id = c.id AND i.delivery_list_id IS NULL
             AND i.invoice_type <> 'LEGACY' AND i.status = 'ISSUED' AND i.deleted_at IS NULL
+            AND i.settlement_status <> 'PAID'
         ) AS standalone_invoices_amount,
-        (SELECT COALESCE(SUM(i.price), 0)
+        (SELECT COALESCE(SUM(MAX(0, i.price - COALESCE((SELECT SUM(a.amount_toman)
+             FROM customer_invoice_allocations a JOIN customer_payments cp ON cp.id = a.customer_payment_id
+             WHERE a.invoice_id = i.id AND cp.voided_at IS NULL), 0))), 0)
            FROM invoices i
           WHERE i.customer_id = c.id AND i.delivery_list_id IS NULL
             AND i.invoice_type = 'LEGACY' AND i.deleted_at IS NULL AND COALESCE(i.is_settled, 0) = 0
@@ -217,7 +247,7 @@ function getCustomersOverview(req, res) {
         + (uninvoicedEstimates.get(Number(row.id)) || 0)
         + Number(row.standalone_invoices_amount || 0)
         + Number(row.legacy_balance_toman || 0)
-        - Number(row.paid_total_toman || 0)
+        - Number(row.paid_total_toman || 0) - (accountCredits.get(Number(row.id)) || 0)
     }));
 
     res.json(normalized);
@@ -232,6 +262,7 @@ function getCustomerWorkflow(req, res) {
   const { id } = req.params;
 
   try {
+    const accountCredits = getCustomerCredits();
     const customer = db.prepare('SELECT * FROM customers WHERE id = ? AND deleted_at IS NULL').get(id);
     if (!customer) return res.status(404).json({ message: 'Customer not found' });
 
@@ -311,26 +342,33 @@ function getCustomerWorkflow(req, res) {
     });
 
     const legacy = db.prepare(`
-      SELECT COUNT(*) AS invoice_count, COALESCE(SUM(price), 0) AS balance_toman
-      FROM invoices
-      WHERE customer_id = ? AND delivery_list_id IS NULL AND invoice_type = 'LEGACY'
-        AND deleted_at IS NULL AND COALESCE(is_settled, 0) = 0
+      SELECT COUNT(*) AS invoice_count, COALESCE(SUM(MAX(0, i.price - COALESCE((SELECT SUM(a.amount_toman)
+        FROM customer_invoice_allocations a JOIN customer_payments cp ON cp.id = a.customer_payment_id
+        WHERE a.invoice_id = i.id AND cp.voided_at IS NULL), 0))), 0) AS balance_toman
+      FROM invoices i
+      WHERE i.customer_id = ? AND i.delivery_list_id IS NULL AND i.invoice_type = 'LEGACY'
+        AND i.deleted_at IS NULL AND COALESCE(i.is_settled, 0) = 0
     `).get(id);
     summary.legacy_invoice_count = Number(legacy.invoice_count) || 0;
     summary.legacy_balance_toman = Number(legacy.balance_toman) || 0;
     summary.balance_toman += summary.legacy_balance_toman;
     summary.invoiced_total_toman += summary.legacy_balance_toman;
     summary.payable_total_toman += summary.legacy_balance_toman;
-    const standalone = db.prepare(`SELECT COUNT(*) AS invoice_count, COALESCE(SUM(final_amount_toman), 0) AS amount
-      FROM invoices WHERE customer_id = ? AND delivery_list_id IS NULL AND invoice_type <> 'LEGACY'
-        AND status = 'ISSUED' AND deleted_at IS NULL`).get(id);
+    const standalone = db.prepare(`SELECT COUNT(*) AS invoice_count,
+      COALESCE(SUM(MAX(0, i.final_amount_toman - COALESCE((SELECT SUM(a.amount_toman)
+        FROM customer_invoice_allocations a JOIN customer_payments cp ON cp.id = a.customer_payment_id
+        WHERE a.invoice_id = i.id AND cp.voided_at IS NULL), 0))), 0) AS amount
+      FROM invoices i WHERE i.customer_id = ? AND i.delivery_list_id IS NULL AND i.invoice_type <> 'LEGACY'
+        AND i.status = 'ISSUED' AND i.deleted_at IS NULL AND i.settlement_status <> 'PAID'`).get(id);
     summary.invoice_count += Number(standalone.invoice_count) || 0;
     summary.invoiced_total_toman += Number(standalone.amount) || 0;
     summary.payable_total_toman += Number(standalone.amount) || 0;
     summary.balance_toman += Number(standalone.amount) || 0;
     summary.net_balance_toman = summary.payable_total_toman - summary.paid_total_toman;
     summary.credit_toman = Math.max(0, summary.paid_total_toman
-      - (summary.payable_total_toman - summary.legacy_balance_toman));
+      - (summary.payable_total_toman - summary.legacy_balance_toman)) + (accountCredits.get(Number(id)) || 0);
+    summary.balance_toman = Math.max(0, summary.balance_toman - (accountCredits.get(Number(id)) || 0));
+    summary.net_balance_toman -= accountCredits.get(Number(id)) || 0;
     summary.open_list_count = lists.filter((list) => list.status !== 'COMPLETED').length;
 
     res.json({ customer: mapCustomerRow(customer), lists, summary });
@@ -514,13 +552,13 @@ function deleteCustomer(req, res) {
 
   try {
     const customer = db.prepare('SELECT * FROM customers WHERE id = ?').get(id);
-    if (!customer) {
+    if (!customer || customer.deleted_at) {
       return res.status(404).json({ message: 'Customer not found' });
     }
 
     const linkedList = db.prepare(`
       SELECT id FROM delivery_lists
-      WHERE customer_id = ?
+      WHERE customer_id = ? AND archived_at IS NULL
       LIMIT 1
     `).get(id);
     if (linkedList) {
@@ -529,8 +567,19 @@ function deleteCustomer(req, res) {
       });
     }
 
-    db.prepare('DELETE FROM customers WHERE id = ?').run(id);
-    res.json({ message: 'Customer deleted successfully' });
+    const linkedInvoice = db.prepare("SELECT id FROM invoices WHERE customer_id = ? AND deleted_at IS NULL LIMIT 1").get(id);
+    const linkedPayment = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'customer_payments'").get()
+      ? db.prepare('SELECT id FROM customer_payments WHERE customer_id = ? AND voided_at IS NULL LIMIT 1').get(id) : null;
+    if (linkedInvoice || linkedPayment) {
+      return res.status(409).json({ message: 'مشتری دارای فاکتور یا پرداخت است و قابل حذف نیست' });
+    }
+    db.transaction(() => {
+      db.prepare('UPDATE customers SET deleted_at = CURRENT_TIMESTAMP WHERE id = ? AND deleted_at IS NULL').run(id);
+      db.prepare(`INSERT INTO audit_logs (actor_user_id, entity_type, entity_id, action, before_json, after_json)
+        VALUES (?, 'CUSTOMER', ?, 'DELETE_CUSTOMER', ?, ?)`)
+        .run(req.user.id, String(id), JSON.stringify({ name: customer.name }), JSON.stringify({ deleted: true }));
+    })();
+    res.json({ message: 'مشتری حذف شد و از تاریخچه قابل بازیابی است' });
   } catch (err) {
     console.error('Delete customer error:', err);
     res.status(500).json({ message: 'Server error' });

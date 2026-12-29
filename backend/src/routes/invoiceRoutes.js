@@ -57,6 +57,18 @@ router.put('/:id', [
 
 // DELETE /api/invoices/:id
 router.delete('/:id', deleteInvoice);
+router.post('/:id/restore', (req, res) => {
+  const requireRole = require('../middleware/requireRole');
+  return requireRole('MANAGER')(req, res, () => {
+    const db = require('../db/database');
+    const result = db.prepare(`UPDATE invoices SET deleted_at = NULL WHERE id = ?
+      AND delivery_list_id IS NULL AND invoice_type = 'LEGACY' AND deleted_at IS NOT NULL`).run(Number(req.params.id));
+    if (!result.changes) return res.status(404).json({ message: 'فاکتور حذف‌شده پیدا نشد' });
+    db.prepare(`INSERT INTO audit_logs (actor_user_id, entity_type, entity_id, action, after_json)
+      VALUES (?, 'INVOICE', ?, 'RESTORE_LEGACY_INVOICE', ?)`).run(req.user.id, String(req.params.id), JSON.stringify({ deleted: false }));
+    return res.json({ restored: true });
+  });
+});
 
 // PATCH /api/invoices/:id/status
 router.patch('/:id/status', [

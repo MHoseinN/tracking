@@ -53,7 +53,6 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import AppIconButton from './AppIconButton.vue';
 
-let openModalCount = 0;
 let originalBodyOverflow = '';
 const modalStack = [];
 
@@ -95,16 +94,17 @@ function isTopModal() {
 }
 
 function lockBody() {
-  if (openModalCount === 0) {
-    originalBodyOverflow = document.body.style.overflow;
+  if (modalStack.length === 1) {
+    originalBodyOverflow = document.body.style.overflow === 'hidden' ? '' : document.body.style.overflow;
     document.body.style.overflow = 'hidden';
   }
-  openModalCount += 1;
 }
 
 function unlockBody() {
-  openModalCount = Math.max(0, openModalCount - 1);
-  if (openModalCount === 0) document.body.style.overflow = originalBodyOverflow;
+  if (modalStack.length === 0) {
+    document.body.style.overflow = originalBodyOverflow;
+    originalBodyOverflow = '';
+  }
 }
 
 function requestClose() {
@@ -148,6 +148,7 @@ function handleKeydown(event) {
 }
 
 function activateModal() {
+  if (modalStack.includes(instanceKey)) return;
   previousFocus = document.activeElement;
   modalStack.push(instanceKey);
   lockBody();
@@ -160,7 +161,8 @@ function activateModal() {
 
 function deactivateModal() {
   const stackIndex = modalStack.lastIndexOf(instanceKey);
-  if (stackIndex >= 0) modalStack.splice(stackIndex, 1);
+  if (stackIndex < 0) return;
+  modalStack.splice(stackIndex, 1);
   window.removeEventListener('keydown', handleKeydown);
   unlockBody();
   if (previousFocus instanceof HTMLElement) previousFocus.focus();
@@ -173,6 +175,6 @@ watch(() => props.isOpen, (open, wasOpen) => {
 }, { immediate: true });
 
 onBeforeUnmount(() => {
-  if (props.isOpen) deactivateModal();
+  deactivateModal();
 });
 </script>

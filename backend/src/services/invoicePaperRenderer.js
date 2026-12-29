@@ -86,7 +86,7 @@ function cell(doc, x, y, width, height, value, options = {}) {
   });
 }
 
-function drawHeader(doc, invoice, lines) {
+function drawHeader(doc, invoice, lines, mixedReturnDates) {
   text(doc, 'مؤسسة الهدى', 70, 5, PAGE.width - 140,
     { size: 23, font: 'Vazirmatn-Black', align: 'center', height: 34 });
   text(doc, 'للإنتاج الفني', 91, 40, PAGE.width - 182,
@@ -101,7 +101,7 @@ function drawHeader(doc, invoice, lines) {
     { size: 8.5, bold: true, height: 17 });
   text(doc, `تاریخ تحویل: ${persianDate(invoice.delivered_at)}`, 212, 88, 187,
     { size: 7.6, bold: true, height: 15 });
-  text(doc, `تاریخ برگشت: ${persianDate(latestReturnAt(lines) || invoice.expected_return_at)}`,
+  text(doc, mixedReturnDates ? 'تاریخ برگشت: مطابق هر ردیف' : `تاریخ برگشت: ${persianDate(latestReturnAt(lines) || invoice.expected_return_at)}`,
     PAGE.margin, 88, 185, { size: 7.6, bold: true, height: 15 });
 
   let x = PAGE.margin;
@@ -112,7 +112,7 @@ function drawHeader(doc, invoice, lines) {
   }
 }
 
-function drawTableRow(doc, index, line, y) {
+function drawTableRow(doc, index, line, y, mixedReturnDates) {
   const values = line ? [
     money(line.total),
     money(line.unitPrice),
@@ -123,6 +123,15 @@ function drawTableRow(doc, index, line, y) {
   ] : ['', '', '', '', '', digits(index)];
   let x = PAGE.margin;
   values.forEach((value, columnIndex) => {
+    if (columnIndex === 4 && line && mixedReturnDates && line.returnedAt) {
+      cell(doc, x, y, columns[columnIndex].width, ROW_HEIGHT, '');
+      text(doc, value, x + 3, y + 1, columns[columnIndex].width - 6,
+        { size: 6.7, align: 'right', height: 8 });
+      text(doc, `برگشت: ${persianDate(line.returnedAt)}`, x + 3, y + 9, columns[columnIndex].width - 6,
+        { size: 5.7, color: '#52645a', align: 'right', height: 8 });
+      x += columns[columnIndex].width;
+      return;
+    }
     cell(doc, x, y, columns[columnIndex].width, ROW_HEIGHT, value, {
       align: columnIndex === 4 ? 'right' : 'center',
       bold: columnIndex === 0 && Boolean(line),
@@ -177,6 +186,7 @@ function drawFooter(doc) {
 
 async function renderInvoicePdf(data) {
   const { invoice, lines, adjustments } = data;
+  const mixedReturnDates = new Set(lines.map((line) => persianDate(line.billing_to_at))).size > 1;
   const extraRows = adjustments.filter((item) => ['DAMAGE', 'TRANSPORT', 'OTHER'].includes(item.adjustment_type))
     .map((item) => ({
       description: `${({ DAMAGE: 'خسارت', TRANSPORT: 'حمل و نقل', OTHER: 'سایر' })[item.adjustment_type]} - ${item.description}`,
@@ -185,6 +195,7 @@ async function renderInvoicePdf(data) {
   const rows = [
     ...lines.map((line) => ({
       description: line.description, quantity: line.quantity, days: line.charged_days,
+      returnedAt: line.billing_to_at,
       unitPrice: line.unit_price_toman, total: line.line_total_toman
     })),
     ...extraRows
@@ -213,9 +224,9 @@ async function renderInvoicePdf(data) {
   for (let pageIndex = 0; pageIndex < pageCount; pageIndex += 1) {
     doc.addPage();
     const pageRows = rows.slice(offset, offset + ROWS_PER_PAGE);
-    drawHeader(doc, invoice, lines);
+    drawHeader(doc, invoice, lines, mixedReturnDates);
     for (let slot = 0; slot < ROWS_PER_PAGE; slot += 1) {
-      drawTableRow(doc, offset + slot + 1, pageRows[slot], TABLE_Y + HEADER_HEIGHT + slot * ROW_HEIGHT);
+      drawTableRow(doc, offset + slot + 1, pageRows[slot], TABLE_Y + HEADER_HEIGHT + slot * ROW_HEIGHT, mixedReturnDates);
     }
     const isLastPage = pageIndex === pageCount - 1;
     drawSummary(doc, invoice, isLastPage);

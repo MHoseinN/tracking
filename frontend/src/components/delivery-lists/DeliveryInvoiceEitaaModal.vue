@@ -2,7 +2,7 @@
   <Teleport to="body">
     <div v-if="isOpen" class="fixed inset-0 z-[160] flex items-center justify-center bg-slate-950/65 p-3 backdrop-blur-sm sm:p-6"
       @click.self="!eitaaBusy && emit('close')">
-      <div class="flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden rounded-[28px] border border-white/70 bg-[#f5faf7] shadow-[0_32px_90px_-22px_rgba(2,38,33,0.65)]">
+      <div class="ops-dialog flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden rounded-[28px] border border-white/70 bg-[#f5faf7] shadow-[0_32px_90px_-22px_rgba(2,38,33,0.65)]">
         <header class="relative flex shrink-0 flex-wrap items-center justify-between gap-4 overflow-hidden bg-gradient-to-l from-[#075c4f] via-[#0d7865] to-[#153e4c] px-5 py-5 text-white sm:px-7">
           <div class="absolute -left-8 -top-20 h-48 w-48 rounded-full border border-white/15"></div>
           <div class="relative flex items-center gap-4">

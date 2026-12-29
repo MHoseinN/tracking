@@ -1,11 +1,11 @@
 <template>
   <Teleport to="body">
     <div v-if="isOpen" class="fixed inset-0 z-[160] flex items-center justify-center bg-slate-950/60 p-3">
-      <div class="flex max-h-[96vh] w-full max-w-7xl flex-col overflow-hidden rounded-lg bg-white shadow-2xl">
+      <div class="ops-preview-dialog flex max-h-[96vh] w-full max-w-7xl flex-col overflow-hidden bg-white shadow-2xl" role="dialog" aria-modal="true" aria-label="پیش‌نمایش پیش‌فاکتور">
         <header class="flex shrink-0 items-center justify-between border-b border-slate-300 px-5 py-4">
           <div>
             <h2 class="text-xl font-black text-slate-900">پیش‌نمایش پیش‌فاکتور</h2>
-            <p class="mt-1 text-xs text-slate-500">لیست شماره {{ listNumber || '—' }}</p>
+            <p class="mt-1 text-xs text-slate-500">لیست شماره {{ listNumber || '—' }} · برآورد اولیه هزینه‌ها</p>
           </div>
           <button type="button" class="app-icon-button" :disabled="loading" @click="$emit('close')">✕</button>
         </header>

@@ -13,6 +13,10 @@ const {
 const authMiddleware = require('../middleware/authMiddleware');
 
 const router = express.Router();
+const db = require('../db/database');
+const { createCustomerPaymentService } = require('../services/customerPaymentService');
+const accountPayments = createCustomerPaymentService(db);
+const requireRole = require('../middleware/requireRole');
 
 // All customer routes require authentication
 router.use(authMiddleware);
@@ -25,6 +29,30 @@ router.get('/overview', getCustomersOverview);
 
 // GET /api/customers/:id/workflow
 router.get('/:id/workflow', getCustomerWorkflow);
+router.get('/:id/payments', (req, res) => {
+  try { res.json(accountPayments.getAccount(Number(req.params.id))); }
+  catch (error) { res.status(400).json({ message: error.message }); }
+});
+router.post('/:id/payments', [
+  body('amount_toman').isInt({ min: 1 }),
+  body('payment_method').isIn(['CASH', 'POS', 'CARD_TRANSFER', 'OTHER']),
+  body('paid_at').isISO8601(),
+  body('bank_account_id').optional({ nullable: true }).isInt({ min: 1 })
+], (req, res) => {
+  const { validationResult } = require('express-validator');
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
+  try { return res.status(201).json(accountPayments.record(Number(req.params.id), req.body, req.user.id)); }
+  catch (error) { return res.status(400).json({ message: error.message }); }
+});
+router.post('/:id/payments/:paymentId/void', (req, res) => {
+  try { res.json(accountPayments.voidPayment(Number(req.params.id), Number(req.params.paymentId), req.user.id)); }
+  catch (error) { res.status(400).json({ message: error.message }); }
+});
+router.post('/payments/:paymentId/restore', requireRole('MANAGER'), (req, res) => {
+  try { res.json(accountPayments.restorePayment(Number(req.params.paymentId), req.user.id)); }
+  catch (error) { res.status(400).json({ message: error.message }); }
+});
 
 // POST /api/customers
 router.post('/', [
@@ -69,5 +97,22 @@ router.patch('/:id/notes', [
 
 // DELETE /api/customers/:id
 router.delete('/:id', deleteCustomer);
+router.post('/:id/restore', requireRole('MANAGER'), (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id < 1) return res.status(400).json({ message: 'شناسه مشتری نامعتبر است' });
+  try {
+    const restored = db.transaction(() => {
+      const customer = db.prepare('SELECT id, name FROM customers WHERE id = ? AND deleted_at IS NOT NULL').get(id);
+      if (!customer) return null;
+      db.prepare('UPDATE customers SET deleted_at = NULL WHERE id = ?').run(id);
+      db.prepare(`INSERT INTO audit_logs (actor_user_id, entity_type, entity_id, action, after_json)
+        VALUES (?, 'CUSTOMER', ?, 'RESTORE_CUSTOMER', ?)`)
+        .run(req.user.id, String(id), JSON.stringify({ name: customer.name, deleted: false }));
+      return customer;
+    })();
+    if (!restored) return res.status(404).json({ message: 'مشتری حذف‌شده پیدا نشد' });
+    return res.json({ restored: true, customer: restored });
+  } catch (error) { return res.status(400).json({ message: error.message }); }
+});
 
 module.exports = router;

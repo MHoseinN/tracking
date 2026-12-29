@@ -1,23 +1,8 @@
 ﻿<template>
-  <!-- Overlay -->
-  <Teleport to="body">
-    <div v-if="isOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-      @click.self="$emit('close')">
-      <div class="bg-white rounded-lg shadow-xl w-full max-w-lg max-h-[90vh]">
-        <!-- Header -->
-        <div class="flex items-center justify-between p-5 border-b">
-          <h3 class="text-lg font-bold text-gray-800">
-            {{ isEditMode ? 'ویرایش حساب' : 'افزودن حساب جدید' }}
-          </h3>
-          <button @click="$emit('close')" class="text-gray-400 hover:text-gray-600 transition">
-            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
-        </div>
-
-        <!-- Body -->
-        <form @submit.prevent="handleSubmit" class="p-5 space-y-4">
+  <AppModal :is-open="isOpen" :title="isEditMode ? 'ویرایش فاکتور' : 'ثبت فاکتور'"
+    description="مشخصات مشتری، تاریخ و مبلغ را بررسی و ثبت کنید." size="md" :busy="saving"
+    dialog-class="legacy-invoice-dialog" @close="$emit('close')">
+        <form @submit.prevent="handleSubmit" class="space-y-4">
           <!-- Customer dropdown -->
           <div v-if="allowCustomerSelection || !customerId">
             <label class="block text-sm font-medium text-gray-700 mb-1">
@@ -82,7 +67,7 @@
           <!-- Buttons -->
           <div class="flex gap-3 pt-2">
             <button type="submit" :disabled="saving"
-              class="flex-1 bg-blue-600 text-white py-3 rounded-lg font-semibold hover:bg-blue-700 transition disabled:opacity-50">
+              class="app-button-primary flex-1 justify-center">
               <span v-if="saving" class="flex items-center justify-center gap-2">
                 <svg class="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
                   <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
@@ -92,23 +77,22 @@
                 </svg>
                 در حال ذخیره...
               </span>
-              <span v-else>{{ isEditMode ? 'ذخیره تغییرات' : 'افزودن حساب' }}</span>
+              <span v-else>{{ isEditMode ? 'ذخیره تغییرات' : 'ثبت فاکتور' }}</span>
             </button>
             <button type="button" @click="$emit('close')"
-              class="flex-1 bg-gray-100 text-gray-700 py-3 rounded-lg font-semibold hover:bg-gray-200 transition">
+              class="app-button-secondary flex-1 justify-center">
               انصراف
             </button>
           </div>
         </form>
-      </div>
-    </div>
-  </Teleport>
+  </AppModal>
 </template>
 
 <script setup>
 import { ref, computed, watch } from 'vue';
 import { toPersianDate, toGregorianDate } from '../utils/dateConverter';
 import JalaliDatePicker from './JalaliDatePicker.vue';
+import AppModal from './ui/AppModal.vue';
 import { useFormState } from '../composables/useFormState';
 
 const props = defineProps({

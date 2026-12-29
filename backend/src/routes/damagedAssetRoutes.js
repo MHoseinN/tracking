@@ -150,9 +150,24 @@ router.put('/repairers/:id', run((req) => {
 router.delete('/repairers/:id', run((req) => {
   const repairer = ensure(find('repairers', req.params.id), 'تعمیرکننده');
   if (allocations(repairer.id).due > 0) throw new InputError('تعمیرکننده با بدهی باز قابل حذف نیست');
-  db.prepare(`UPDATE repairers SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?`).run(repairer.id);
+  db.transaction(() => {
+    db.prepare(`UPDATE repairers SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?`).run(repairer.id);
+    db.prepare(`INSERT INTO audit_logs (actor_user_id, entity_type, entity_id, action, before_json, after_json)
+      VALUES (?, 'REPAIRER', ?, 'DELETE_REPAIRER', ?, ?)`)
+      .run(req.user.id, String(repairer.id), JSON.stringify({ name: repairer.name }), JSON.stringify({ deleted: true }));
+  })();
   return { success: true };
 }));
+router.post('/repairers/:id/restore', requireRole('MANAGER'), run((req) => db.transaction(() => {
+  const repairer = db.prepare('SELECT id, name FROM repairers WHERE id = ? AND deleted_at IS NOT NULL')
+    .get(positiveId(req.params.id, 'شناسه'));
+  if (!repairer) throw new InputError('تعمیرکننده حذف‌شده پیدا نشد', 404);
+  db.prepare('UPDATE repairers SET deleted_at = NULL WHERE id = ?').run(repairer.id);
+  db.prepare(`INSERT INTO audit_logs (actor_user_id, entity_type, entity_id, action, after_json)
+    VALUES (?, 'REPAIRER', ?, 'RESTORE_REPAIRER', ?)`)
+    .run(req.user.id, String(repairer.id), JSON.stringify({ name: repairer.name, deleted: false }));
+  return { restored: true };
+})()));
 router.get('/repairers/:id/payments', run((req) => ({ payments: db.prepare(`SELECT * FROM repairer_payments WHERE repairer_id = ? ORDER BY paid_at DESC, id DESC`)
   .all(positiveId(req.params.id, 'تعمیرکننده')) })));
 router.post('/repairers/:id/payments', run((req) => db.transaction(() => {
@@ -209,7 +224,21 @@ router.post('/', run((req) => db.transaction(() => {
 router.delete('/:id', run((req) => db.transaction(() => {
   const asset = ensure(find('damaged_assets', req.params.id), 'پرونده');
   db.prepare('UPDATE damaged_assets SET deleted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(asset.id);
+  db.prepare(`INSERT INTO audit_logs (actor_user_id, entity_type, entity_id, action, before_json, after_json)
+    VALUES (?, 'DAMAGED_ASSET', ?, 'DELETE_DAMAGED_ASSET', ?, ?)`)
+    .run(req.user.id, String(asset.id), JSON.stringify({ asset_number: asset.asset_number }), JSON.stringify({ deleted: true }));
   return { success: true };
+})()));
+
+router.post('/:id/restore', requireRole('MANAGER'), run((req) => db.transaction(() => {
+  const asset = db.prepare('SELECT id, asset_number FROM damaged_assets WHERE id = ? AND deleted_at IS NOT NULL')
+    .get(positiveId(req.params.id, 'شناسه'));
+  if (!asset) throw new InputError('پرونده خسارت حذف‌شده پیدا نشد', 404);
+  db.prepare('UPDATE damaged_assets SET deleted_at = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(asset.id);
+  db.prepare(`INSERT INTO audit_logs (actor_user_id, entity_type, entity_id, action, after_json)
+    VALUES (?, 'DAMAGED_ASSET', ?, 'RESTORE_DAMAGED_ASSET', ?)`)
+    .run(req.user.id, String(asset.id), JSON.stringify({ asset_number: asset.asset_number, deleted: false }));
+  return { restored: true };
 })()));
 
 router.patch('/:id', run((req) => db.transaction(() => {

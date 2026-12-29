@@ -232,9 +232,30 @@ function createInternalUserPerformanceService(db) {
     return getPerformanceByUser(referenceDate)[Number(userId)] || emptyPerformance();
   }
 
+  function getUserShiftDetails(userId, day) {
+    const target = normalizeJalaliDate(day);
+    if (!target) throw new Error('تاریخ نامعتبر است');
+    return db.prepare(`
+      SELECT 'DELIVERY' AS action, dl.id AS list_id, dl.list_number,
+             COALESCE(c.name, dl.customer_name_snapshot) AS customer_name,
+             dl.delivered_at AS occurred_at
+      FROM delivery_lists dl LEFT JOIN customers c ON c.id = dl.customer_id
+      WHERE dl.delivered_by_user_id = ? AND dl.archived_at IS NULL
+      UNION ALL
+      SELECT 'RETURN', dl.id, dl.list_number,
+             COALESCE(c.name, dl.customer_name_snapshot), re.returned_at
+      FROM return_events re
+      JOIN delivery_lists dl ON dl.id = re.delivery_list_id
+      LEFT JOIN customers c ON c.id = dl.customer_id
+      WHERE re.received_by_user_id = ? AND re.deleted_at IS NULL AND dl.archived_at IS NULL
+      ORDER BY occurred_at DESC
+    `).all(userId, userId).filter((row) => periodKeys(row.occurred_at)?.day === target);
+  }
+
   return {
     getPerformanceByUser,
     getUserPerformance,
+    getUserShiftDetails,
     getPerformanceByUserRange,
     getUserPerformanceRange,
     getUserPerformanceOverview,

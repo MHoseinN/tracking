@@ -30,6 +30,9 @@ test('tracks individual repairs, allocates payments oldest first, and appends or
     CREATE TABLE invoice_send_logs (id INTEGER PRIMARY KEY, invoice_id INTEGER, channel TEXT, recipient TEXT,
       status TEXT, sent_at TEXT, sent_by_user_id INTEGER);
     CREATE TABLE app_settings (id INTEGER PRIMARY KEY, collection_name TEXT);
+    CREATE TABLE audit_logs (id INTEGER PRIMARY KEY, actor_user_id INTEGER, entity_type TEXT,
+      entity_id TEXT, action TEXT, before_json TEXT, after_json TEXT, metadata_json TEXT,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP);
     INSERT INTO users VALUES (1);
     INSERT INTO customers VALUES (1, 'مشتری آزمایشی', NULL);
     INSERT INTO products VALUES (1, 'دستگاه', NULL);
@@ -68,7 +71,13 @@ test('tracks individual repairs, allocates payments oldest first, and appends or
     assert.deepEqual(await request(`/${removable.id}`, 'DELETE'), { success: true });
     assert.ok(db.prepare('SELECT deleted_at FROM damaged_assets WHERE id = ?').get(removable.id).deleted_at);
     assert.equal((await request('')).assets.some((asset) => asset.id === removable.id), false);
+    await request(`/${removable.id}/restore`, 'POST');
+    assert.equal((await request('')).assets.some((asset) => asset.id === removable.id), true);
     const repairer = await request('/repairers', 'POST', { name: 'مرکز تعمیر' });
+    const spareRepairer = await request('/repairers', 'POST', { name: 'Spare repairer' });
+    await request(`/repairers/${spareRepairer.id}`, 'DELETE');
+    await request(`/repairers/${spareRepairer.id}/restore`, 'POST');
+    assert.ok((await request('/repairers')).repairers.some((item) => item.id === spareRepairer.id));
     const first = await request('', 'POST', { product_id: 1, asset_number: 'A-1', case_type: 'DAMAGE',
       incident_at: '2026-11-01', customer_id: 1,
       related_invoice_id: 1, issue_description: 'شکستگی' });
@@ -85,7 +94,7 @@ test('tracks individual repairs, allocates payments oldest first, and appends or
     const assets = (await request('')).assets;
     assert.equal(assets.find((asset) => asset.id === first.id).repair_due_toman, 0);
     assert.equal(assets.find((asset) => asset.id === second.id).repair_paid_toman, 50);
-    assert.equal((await request('/repairers')).repairers[0].due, 150);
+    assert.equal((await request('/repairers')).repairers.find((item) => item.id === repairer.id).due, 150);
 
     await request(`/${first.id}`, 'PATCH', { operation: 'assess', damage_amount_toman: 500 });
     const appended = await request(`/${first.id}/invoice`, 'POST');
@@ -112,7 +121,7 @@ test('tracks individual repairs, allocates payments oldest first, and appends or
     await request(`/${first.id}`, 'DELETE');
     assert.equal((await request('')).assets.some((asset) => asset.id === first.id), false);
     assert.ok((await request('?include_deleted=true')).assets.find((asset) => asset.id === first.id).deleted_at);
-    assert.equal((await request('/repairers')).repairers[0].due, 150);
+    assert.equal((await request('/repairers')).repairers.find((item) => item.id === repairer.id).due, 150);
     assert.equal(db.prepare('SELECT id FROM invoices WHERE id = 1').get().id, 1);
 
     db.exec(`INSERT INTO delivery_lists (id, customer_id, list_number, status) VALUES (1, 1, 'L-1', 'NEEDS_FOLLOW_UP');

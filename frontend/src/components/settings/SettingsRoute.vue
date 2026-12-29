@@ -96,6 +96,7 @@
         </div>
       </section>
     </section>
+    <BankAccountsPanel />
 
     <ConfirmModal :is-open="showConfirm" title="ذخیره تنظیمات مجموعه"
       :message="`نام «${collectionName || 'نامشخص'}» و ساعت مرزی ${billingCutoffTime || 'نامشخص'} ذخیره شوند؟`"
@@ -119,6 +120,7 @@
 </template>
 
 <script setup>
+import BankAccountsPanel from './BankAccountsPanel.vue';
 import AppRouteHeader from '../ui/AppRouteHeader.vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';

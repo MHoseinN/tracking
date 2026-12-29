@@ -21,6 +21,12 @@ router.post('/login', [
 router.get('/me', authMiddleware, getCurrentUser);
 router.get('/profile', authMiddleware, getProfile);
 router.get('/profile/performance', authMiddleware, getProfilePerformance);
+router.get('/profile/shift', authMiddleware, (req, res) => {
+  const { createInternalUserPerformanceService } = require('../services/internalUserPerformanceService');
+  const db = require('../db/database');
+  try { res.json({ rows: createInternalUserPerformanceService(db).getUserShiftDetails(req.user.id, req.query.day) }); }
+  catch (error) { res.status(400).json({ message: error.message }); }
+});
 router.patch('/profile', authMiddleware, [
   body('username').optional().isString().trim().isLength({ min: 3, max: 50 }),
   body('first_name').optional().isString().trim().isLength({ min: 1, max: 50 }),

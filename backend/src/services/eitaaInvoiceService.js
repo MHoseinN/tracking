@@ -45,7 +45,7 @@ function invoiceContent(db, listId, invoiceId, salutation = 'MR') {
   const daysText = days.length === 1 ? ` (${days[0]} روز)` : '';
   const text = [
     `🧾 تجهیزات ${salutation === 'MS' ? 'خانم' : 'آقای'} «${customer}»`,
-    `📅 تاریخ ${persianDate(invoice.issued_at)}${daysText}`,
+    `📅 تاریخ ${persianDate(invoice.delivered_at)}${daysText}`,
     `🔖 شماره فاکتور: ${invoice.invoice_number || '—'}`,
     '',
     `🎬 ${[...items, ...extras].join(' + ') || 'اقلام فاکتور'}`,

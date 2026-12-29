@@ -20,12 +20,12 @@
             <span class="app-filter-label">وضعیت لیست</span>
             <CustomSelect v-model="listStatusFilter" :options="listStatusOptions" trigger-class="app-filter-control" />
           </label>
-          <label class="app-filter-field"><span class="app-filter-label">وضعیت ارسال</span>
-            <CustomSelect v-model="sendStatusFilter" :options="sendStatusOptions" trigger-class="app-filter-control" />
-          </label>
           <label class="app-filter-field"><span class="app-filter-label">وضعیت فاکتور</span>
             <CustomSelect v-model="invoiceStatusFilter" :options="invoiceStatusOptions"
               trigger-class="app-filter-control" />
+          </label>
+          <label class="app-filter-field"><span class="app-filter-label">وضعیت ارسال</span>
+            <CustomSelect v-model="sendStatusFilter" :options="sendStatusOptions" trigger-class="app-filter-control" />
           </label>
           <label class="app-filter-field"><span class="app-filter-label">وضعیت تسویه</span>
             <CustomSelect v-model="settlementStatusFilter" :options="settlementStatusOptions"
@@ -52,13 +52,14 @@
             <th>فاکتور</th>
             <th>ارسال</th>
             <th>تسویه</th>
-            <th>مبلغ لیست / فاکتور</th>
+            <th>مبلغ لیست </th>
             <th>عملیات</th>
           </tr>
         </template>
 
         <tr v-for="(draft, index) in paginatedDrafts" :key="draft.id" class="app-table-row delivery-list-row"
-          tabindex="0" :aria-label="`باز کردن لیست ${draft.list_number || draft.id} مربوط به ${draft.customer_name || 'مشتری نامشخص'}`"
+          tabindex="0"
+          :aria-label="`باز کردن لیست ${draft.list_number || draft.id} مربوط به ${draft.customer_name || 'مشتری نامشخص'}`"
           @click="openListRow($event, draft)" @keydown.enter.self="router.push(`/lists/${draft.id}`)">
           <td class="text-center font-bold text-slate-500">
             {{ formatNumber(rowStartIndex + index + 1) }}
@@ -70,12 +71,13 @@
               :aria-label="`مدیریت وضعیت لیست ${draft.list_number || draft.id}`" @click="manageListStatus(draft)" />
           </td>
           <td class="text-center">
-            <AppStatusButton group="invoice" :status="invoiceWorkflowStatus(draft)" :loading="isActionLoading(draft, 'invoice')"
+            <AppStatusButton group="invoice" :status="invoiceWorkflowStatus(draft)"
+              :loading="isActionLoading(draft, 'invoice')"
               :aria-label="`مدیریت فاکتور لیست ${draft.list_number || draft.id}`" @click="manageInvoice(draft)" />
           </td>
           <td class="text-center">
-            <AppStatusButton v-if="hasIssuedInvoice(draft)" group="send"
-              :status="draft.invoice_send_status" :loading="isActionLoading(draft, 'send')"
+            <AppStatusButton v-if="hasIssuedInvoice(draft)" group="send" :status="draft.invoice_send_status"
+              :loading="isActionLoading(draft, 'send')"
               :aria-label="`مدیریت ارسال فاکتور لیست ${draft.list_number || draft.id}`"
               @click="manageInvoiceSend(draft)" />
             <AppStatusBadge v-else group="send" :status="draft.invoice_send_status" />
@@ -133,8 +135,9 @@
 
     <DeliveryInvoiceIssueModal :is-open="showInvoiceIssueModal" :preview="invoicePreview" :saving="issuingInvoice"
       @close="closeInvoiceIssueModal" @issue="handleIssueInvoice" @exclude="handleExcludeInvoiceItems" />
-    <DeliveryInvoiceSendModal :is-open="showInvoiceSendModal" :invoice="sendInvoice" :list-id="sendTargetList?.id" :saving="updatingSendStatus"
-      @close="closeInvoiceSendModal" @save="handleInvoiceSend" @eitaa-updated="handleEitaaUpdated" @request-unsent="invoiceToResetSend = sendInvoice" />
+    <DeliveryInvoiceSendModal :is-open="showInvoiceSendModal" :invoice="sendInvoice" :list-id="sendTargetList?.id"
+      :saving="updatingSendStatus" @close="closeInvoiceSendModal" @save="handleInvoiceSend"
+      @eitaa-updated="handleEitaaUpdated" @request-unsent="invoiceToResetSend = sendInvoice" />
     <DeliverySettlementModal :is-open="showSettlementModal" :summary="settlementSummary" :saving="settlementSaving"
       @close="showSettlementModal = false" @record="handleRecordPayment" @void="handleVoidPayment" />
     <DeliveryListEditModal :is-open="Boolean(editingList)" :list="editingList" :customers="invoiceStore.customers"
@@ -686,6 +689,7 @@ function formatDate(value) {
 }
 
 @media (max-width: 1599px) and (pointer: coarse) {
+
   .delivery-lists-table :deep(.app-table th),
   .delivery-lists-table :deep(.app-table td) {
     padding-right: 0.25rem;
@@ -715,4 +719,3 @@ function formatDate(value) {
   }
 }
 </style>
-

@@ -89,7 +89,7 @@ function createDeliveryInvoiceService(db) {
              delivery_list_items.id AS delivery_list_item_id,
              delivery_list_items.product_name_snapshot AS description,
              return_event_items.healthy_quantity + return_event_items.damaged_quantity AS quantity,
-             delivery_lists.delivered_at AS billing_from_at,
+             COALESCE(delivery_list_items.delivered_at, delivery_lists.delivered_at) AS billing_from_at,
              return_events.returned_at AS billing_to_at,
              return_event_items.final_charged_days AS charged_days,
              delivery_list_items.daily_price_toman AS unit_price_toman,
@@ -469,6 +469,8 @@ function createDeliveryInvoiceService(db) {
 
   function deleteInvoice(listId, invoiceId, actorUserId) {
     const invoice = getInvoice(listId, invoiceId);
+    const activeAdjustmentIds = db.prepare('SELECT id FROM invoice_adjustments WHERE invoice_id = ? AND deleted_at IS NULL')
+      .all(invoice.id).map((row) => row.id);
     if (db.prepare(`SELECT 1 FROM eitaa_invoice_dispatches WHERE invoice_id = ?
       AND status IN ('SENDING', 'AWAITING_CONFIRMATION', 'UNCERTAIN') LIMIT 1`).get(invoice.id)) {
       throw new DeliveryListDraftError('ابتدا نتیجه ارسال در ایتا را تأیید کنید', 409);
@@ -499,10 +501,56 @@ function createDeliveryInvoiceService(db) {
         before_json, after_json, metadata_json) VALUES (?, 'INVOICE', ?, 'DELETE_INVOICE', ?, ?, ?)`)
         .run(actorUserId, String(invoice.id), JSON.stringify({
           invoice_number: invoice.invoice_number, final_amount_toman: invoice.final_amount_toman,
-          send_status: invoice.send_status, lines: invoice.lines
+          send_status: invoice.send_status, lines: invoice.lines,
+          active_line_ids: invoice.lines.map((line) => line.id),
+          active_adjustment_ids: activeAdjustmentIds
         }), JSON.stringify({ deleted: true }), JSON.stringify({ delivery_list_id: Number(listId) }));
     })();
     return { id: Number(invoice.id), deleted: true };
+  }
+
+  function restoreInvoice(listId, invoiceId, actorUserId) {
+    getList(listId);
+    const invoice = db.prepare(`SELECT id, parent_invoice_id, invoice_number FROM invoices
+      WHERE id = ? AND delivery_list_id = ? AND status = 'ISSUED' AND deleted_at IS NOT NULL`)
+      .get(invoiceId, listId);
+    if (!invoice) throw new DeliveryListDraftError('فاکتور حذف‌شده پیدا نشد', 404);
+    const deletion = db.prepare(`SELECT before_json FROM audit_logs
+      WHERE entity_type = 'INVOICE' AND entity_id = ? AND action = 'DELETE_INVOICE'
+      ORDER BY id DESC LIMIT 1`).get(String(invoice.id));
+    let snapshot;
+    try { snapshot = JSON.parse(deletion?.before_json || '{}'); } catch { snapshot = {}; }
+    if (!Array.isArray(snapshot.active_line_ids) || !Array.isArray(snapshot.active_adjustment_ids)) {
+      throw new DeliveryListDraftError('اطلاعات لازم برای بازیابی ایمن این فاکتور موجود نیست', 409);
+    }
+    if (invoice.parent_invoice_id && !db.prepare('SELECT 1 FROM invoices WHERE id = ? AND deleted_at IS NULL')
+      .get(invoice.parent_invoice_id)) {
+      throw new DeliveryListDraftError('ابتدا فاکتور اصلی را بازیابی کنید', 409);
+    }
+    for (const lineId of snapshot.active_line_ids) {
+      const conflict = db.prepare(`SELECT 1 FROM invoice_lines old_line
+        JOIN invoice_lines active_line ON active_line.return_event_item_id = old_line.return_event_item_id
+        JOIN invoices active_invoice ON active_invoice.id = active_line.invoice_id
+        WHERE old_line.id = ? AND active_line.id <> old_line.id
+          AND old_line.return_event_item_id IS NOT NULL
+          AND active_line.deleted_at IS NULL AND active_invoice.deleted_at IS NULL LIMIT 1`).get(lineId);
+      if (conflict) throw new DeliveryListDraftError('اقلام این فاکتور در فاکتور فعال دیگری ثبت شده‌اند', 409);
+    }
+    db.transaction(() => {
+      db.prepare('UPDATE invoices SET deleted_at = NULL, updated_at = CURRENT_TIMESTAMP, version = version + 1 WHERE id = ?')
+        .run(invoice.id);
+      const restoreLine = db.prepare('UPDATE invoice_lines SET deleted_at = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND invoice_id = ?');
+      snapshot.active_line_ids.forEach((id) => restoreLine.run(id, invoice.id));
+      const restoreAdjustment = db.prepare('UPDATE invoice_adjustments SET deleted_at = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND invoice_id = ?');
+      snapshot.active_adjustment_ids.forEach((id) => restoreAdjustment.run(id, invoice.id));
+      recalculateSettlementStatus(db, Number(listId));
+      recalculateInvoiceSendStatus(db, Number(listId));
+      db.prepare(`INSERT INTO audit_logs (actor_user_id, entity_type, entity_id, action, after_json, metadata_json)
+        VALUES (?, 'INVOICE', ?, 'RESTORE_INVOICE', ?, ?)`)
+        .run(actorUserId, String(invoice.id), JSON.stringify({ deleted: false, invoice_number: invoice.invoice_number }),
+          JSON.stringify({ delivery_list_id: Number(listId) }));
+    })();
+    return getInvoice(listId, invoice.id);
   }
 
   function issueInvoice(listId, payload = {}, actorUserId) {
@@ -612,6 +660,9 @@ function createDeliveryInvoiceService(db) {
 
       db.prepare(`UPDATE delivery_lists SET version = version + 1 WHERE id = ?`).run(list.id);
       recalculateSettlementStatus(db, list.id);
+      if (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'customer_payments'").get()) {
+        require('./customerPaymentService').createCustomerPaymentService(db).allocateCredit(list.customer_id);
+      }
       recalculateInvoiceSendStatus(db, list.id);
       db.prepare(`
         INSERT INTO audit_logs (
@@ -632,7 +683,8 @@ function createDeliveryInvoiceService(db) {
     `).get(invoiceId);
   }
 
-  return { getPreview, excludeReturnItems, issueInvoice, getInvoice, updateInvoice, deleteInvoice, updateSendStatus };
+  return { getPreview, excludeReturnItems, issueInvoice, getInvoice, updateInvoice, deleteInvoice,
+    restoreInvoice, updateSendStatus };
 }
 
 module.exports = { createDeliveryInvoiceService, recalculateInvoiceSendStatus };

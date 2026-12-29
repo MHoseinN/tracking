@@ -126,9 +126,16 @@ function createInvoice(req, res) {
       return res.status(404).json({ message: 'Customer not found' });
     }
 
-    const result = db.prepare(
-      'INSERT INTO invoices (customer_id, date, price, description, notes) VALUES (?, ?, ?, ?, ?)'
-    ).run(customer_id, date, price, normalizedDescription, normalizedNotes);
+    const result = db.transaction(() => {
+      const inserted = db.prepare(
+        'INSERT INTO invoices (customer_id, date, price, description, notes) VALUES (?, ?, ?, ?, ?)'
+      ).run(customer_id, date, price, normalizedDescription, normalizedNotes);
+      db.prepare(`INSERT INTO audit_logs (actor_user_id, entity_type, entity_id, action, after_json)
+        VALUES (?, 'INVOICE', ?, 'CREATE_LEGACY_INVOICE', ?)`)
+        .run(req.user.id, String(inserted.lastInsertRowid), JSON.stringify({ customer_id, date, price }));
+      require('../services/customerPaymentService').createCustomerPaymentService(db).allocateCredit(Number(customer_id));
+      return inserted;
+    })();
 
     const invoice = db.prepare(`${invoiceQuery} WHERE i.id = ?`).get(result.lastInsertRowid);
     res.status(201).json(normalizeInvoiceNotesValue(invoice));
@@ -161,6 +168,13 @@ function updateInvoice(req, res) {
     if (db.prepare('SELECT 1 FROM damaged_assets WHERE invoice_id = ? LIMIT 1').get(id)) {
       return res.status(409).json({ message: 'این فاکتور دارای خسارت ثبت‌شده است و ویرایش مستقیم آن مجاز نیست' });
     }
+    const allocated = Number(db.prepare(`SELECT COALESCE(SUM(a.amount_toman), 0) AS total
+      FROM customer_invoice_allocations a JOIN customer_payments cp ON cp.id = a.customer_payment_id
+      WHERE a.invoice_id = ? AND cp.voided_at IS NULL`).get(id).total);
+    if (allocated > 0 && ((customer_id && Number(customer_id) !== Number(invoice.customer_id))
+      || (price !== undefined && Number(price) < allocated))) {
+      return res.status(409).json({ message: 'ابتدا پرداخت تخصیص‌یافته را باطل کنید' });
+    }
 
     // Verify customer exists if being changed
     if (customer_id) {
@@ -177,16 +191,26 @@ function updateInvoice(req, res) {
         : (invoice.notes || invoice.description || null);
     const nextDescription = nextNotes;
 
-    db.prepare(
-      'UPDATE invoices SET customer_id = ?, date = ?, price = ?, description = ?, notes = ? WHERE id = ?'
-    ).run(
-      customer_id || invoice.customer_id,
-      date || invoice.date,
-      price !== undefined ? price : invoice.price,
-      nextDescription,
-      nextNotes,
-      id
-    );
+    db.transaction(() => {
+      db.prepare(
+        'UPDATE invoices SET customer_id = ?, date = ?, price = ?, description = ?, notes = ? WHERE id = ?'
+      ).run(
+        customer_id || invoice.customer_id,
+        date || invoice.date,
+        price !== undefined ? price : invoice.price,
+        nextDescription,
+        nextNotes,
+        id
+      );
+      db.prepare(`INSERT INTO audit_logs (actor_user_id, entity_type, entity_id, action, before_json, after_json)
+        VALUES (?, 'INVOICE', ?, 'UPDATE_LEGACY_INVOICE', ?, ?)`)
+        .run(req.user.id, String(id), JSON.stringify({ customer_id: invoice.customer_id,
+          date: invoice.date, price: invoice.price }), JSON.stringify({ customer_id: customer_id || invoice.customer_id,
+          date: date || invoice.date, price: price !== undefined ? price : invoice.price }));
+      const payments = require('../services/customerPaymentService').createCustomerPaymentService(db);
+      if (allocated > 0) payments.recalculateStandaloneInvoice(Number(id));
+      payments.allocateCredit(Number(customer_id || invoice.customer_id));
+    })();
 
     const updated = db.prepare(`${invoiceQuery} WHERE ${legacyInvoiceCondition} AND i.id = ?`).get(id);
     res.json(normalizeInvoiceNotesValue(updated));
@@ -213,8 +237,16 @@ function deleteInvoice(req, res) {
     if (db.prepare('SELECT 1 FROM damaged_assets WHERE invoice_id = ? OR related_invoice_id = ? LIMIT 1').get(id, id)) {
       return res.status(409).json({ message: 'این فاکتور به پرونده اموال خسارتی متصل است و قابل حذف نیست' });
     }
+    if (db.prepare(`SELECT 1 FROM customer_invoice_allocations a
+      JOIN customer_payments cp ON cp.id = a.customer_payment_id
+      WHERE a.invoice_id = ? AND cp.voided_at IS NULL LIMIT 1`).get(id)) {
+      return res.status(409).json({ message: 'این فاکتور پرداخت تخصیص‌یافته دارد؛ ابتدا پرداخت را باطل کنید' });
+    }
 
-    db.prepare('DELETE FROM invoices WHERE id = ?').run(id);
+    db.prepare('UPDATE invoices SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?').run(id);
+    db.prepare(`INSERT INTO audit_logs (actor_user_id, entity_type, entity_id, action, before_json, after_json)
+      VALUES (?, 'INVOICE', ?, 'DELETE_LEGACY_INVOICE', ?, ?)`)
+      .run(req.user.id, String(id), JSON.stringify({ customer_id: invoice.customer_id, price: invoice.price }), JSON.stringify({ deleted: true }));
     res.json({ message: 'Invoice deleted successfully' });
   } catch (err) {
     console.error('Delete invoice error:', err);
@@ -226,6 +258,7 @@ function deleteInvoice(req, res) {
 function updateInvoiceStatus(req, res) {
   const { id } = req.params;
   const { field, value } = req.body;
+  const enabled = value === true || value === 'true' || value === 1 || value === '1';
 
   // Validate field
   if (!['is_shipped', 'is_settled'].includes(field)) {
@@ -242,14 +275,25 @@ function updateInvoiceStatus(req, res) {
       return res.status(404).json({ message: 'Invoice not found' });
     }
 
-    db.prepare(`UPDATE invoices SET ${field} = ? WHERE id = ?`).run(value ? 1 : 0, id);
+    if (field === 'is_settled'
+      && db.prepare(`SELECT 1 FROM customer_invoice_allocations a
+        JOIN customer_payments cp ON cp.id = a.customer_payment_id
+        WHERE a.invoice_id = ? AND cp.voided_at IS NULL LIMIT 1`).get(id)) {
+      return res.status(409).json({ message: 'وضعیت این فاکتور از پرداخت‌های تخصیص‌یافته محاسبه می‌شود' });
+    }
+
+    db.prepare(`UPDATE invoices SET ${field} = ? WHERE id = ?`).run(enabled ? 1 : 0, id);
     if (field === 'is_shipped') {
-      db.prepare(`UPDATE invoices SET send_status = ? WHERE id = ?`).run(value ? 'SENT' : 'NOT_SENT', id);
+      db.prepare(`UPDATE invoices SET send_status = ? WHERE id = ?`).run(enabled ? 'SENT' : 'NOT_SENT', id);
       require('../routes/damagedAssetRoutes').syncInvoiceAssets(Number(id));
     }
     if (field === 'is_settled') {
-      db.prepare(`UPDATE invoices SET settlement_status = ? WHERE id = ?`).run(value ? 'PAID' : 'UNPAID', id);
+      db.prepare(`UPDATE invoices SET settlement_status = ? WHERE id = ?`).run(enabled ? 'PAID' : 'UNPAID', id);
     }
+    db.prepare(`INSERT INTO audit_logs (actor_user_id, entity_type, entity_id, action, before_json, after_json)
+      VALUES (?, 'INVOICE', ?, 'UPDATE_LEGACY_INVOICE_STATUS', ?, ?)`)
+      .run(req.user.id, String(id), JSON.stringify({ field, value: Boolean(invoice[field]) }),
+        JSON.stringify({ field, value: enabled }));
 
     const updated = db.prepare(`${invoiceQuery} WHERE ${legacyInvoiceCondition} AND i.id = ?`).get(id);
     res.json(normalizeInvoiceNotesValue(updated));

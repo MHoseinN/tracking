@@ -1,8 +1,11 @@
 const { validationResult } = require('express-validator');
 const db = require('../db/database');
 const { AdminServiceError, createAdminService } = require('../services/adminService');
+const { recordAudit } = require('../services/auditTrailService');
 
 const adminService = createAdminService(db);
+const publicAdmin = (id) => db.prepare(`SELECT id, username, first_name, last_name, display_name,
+  phone, role, is_active, created_at, updated_at FROM users WHERE id = ?`).get(id);
 
 function sendValidationErrors(req, res) {
   const errors = validationResult(req);
@@ -31,7 +34,13 @@ function listAdmins(_req, res) {
 function createAdmin(req, res) {
   if (sendValidationErrors(req, res)) return undefined;
   try {
-    return res.status(201).json({ user: adminService.createAdmin(req.body) });
+    const user = db.transaction(() => {
+      const created = adminService.createAdmin(req.body);
+      recordAudit(db, { actorUserId: req.user.id, entityType: 'ADMIN', entityId: created.id,
+        action: 'CREATE_ADMIN', after: created });
+      return created;
+    })();
+    return res.status(201).json({ user });
   } catch (error) {
     return handleAdminError(error, res);
   }
@@ -49,7 +58,15 @@ function getAdminPerformance(req, res) {
 function updateAdmin(req, res) {
   if (sendValidationErrors(req, res)) return undefined;
   try {
-    return res.json({ user: adminService.updateAdmin(req.params.id, req.body) });
+    const user = db.transaction(() => {
+      const before = publicAdmin(req.params.id);
+      const updated = adminService.updateAdmin(req.params.id, req.body);
+      recordAudit(db, { actorUserId: req.user.id, entityType: 'ADMIN', entityId: updated.id,
+        action: 'UPDATE_ADMIN', before, after: updated,
+        metadata: req.body.password ? { password_changed: true } : null });
+      return updated;
+    })();
+    return res.json({ user });
   } catch (error) {
     return handleAdminError(error, res);
   }
@@ -58,9 +75,14 @@ function updateAdmin(req, res) {
 function updateAdminStatus(req, res) {
   if (sendValidationErrors(req, res)) return undefined;
   try {
-    return res.json({
-      user: adminService.setAdminStatus(req.params.id, req.body.is_active)
-    });
+    const user = db.transaction(() => {
+      const before = publicAdmin(req.params.id);
+      const updated = adminService.setAdminStatus(req.params.id, req.body.is_active);
+      recordAudit(db, { actorUserId: req.user.id, entityType: 'ADMIN', entityId: updated.id,
+        action: 'UPDATE_ADMIN_STATUS', before, after: updated });
+      return updated;
+    })();
+    return res.json({ user });
   } catch (error) {
     return handleAdminError(error, res);
   }
@@ -69,13 +91,34 @@ function updateAdminStatus(req, res) {
 function deleteAdmin(req, res) {
   if (sendValidationErrors(req, res)) return undefined;
   try {
-    return res.json({
-      deleted: adminService.deleteAdmin(req.params.id),
-      message: 'Admin deleted successfully'
-    });
+    const deleted = db.transaction(() => {
+      const before = publicAdmin(req.params.id);
+      const result = adminService.deleteAdmin(req.params.id);
+      recordAudit(db, { actorUserId: req.user.id, entityType: 'ADMIN', entityId: result.id,
+        action: 'DELETE_ADMIN', before, after: { deleted: true } });
+      return result;
+    })();
+    return res.json({ deleted, message: 'Admin deleted successfully' });
   } catch (error) {
     return handleAdminError(error, res);
   }
+}
+
+function restoreAdmin(req, res) {
+  if (sendValidationErrors(req, res)) return undefined;
+  try {
+    const user = db.transaction(() => {
+      const log = db.prepare(`SELECT before_json FROM audit_logs WHERE entity_type = 'ADMIN'
+        AND entity_id = ? AND action = 'DELETE_ADMIN' ORDER BY id DESC LIMIT 1`).get(String(req.params.id));
+      const before = log?.before_json ? JSON.parse(log.before_json) : null;
+      if (!before) throw new AdminServiceError('No deletion snapshot found', 409);
+      const restored = adminService.restoreAdmin(req.params.id, before.username, before.is_active);
+      recordAudit(db, { actorUserId: req.user.id, entityType: 'ADMIN', entityId: restored.id,
+        action: 'RESTORE_ADMIN', before: { deleted: true }, after: restored });
+      return restored;
+    })();
+    return res.json({ user });
+  } catch (error) { return handleAdminError(error, res); }
 }
 
 module.exports = {
@@ -84,5 +127,6 @@ module.exports = {
   createAdmin,
   updateAdmin,
   updateAdminStatus,
-  deleteAdmin
+  deleteAdmin,
+  restoreAdmin
 };

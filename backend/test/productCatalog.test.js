@@ -269,3 +269,20 @@ test('category hierarchy rejects cycles and returns a tree', () => {
     db.close();
   }
 });
+
+test('deleted products and categories restore their former active state', () => {
+  const db = createDatabase();
+  try {
+    const service = createProductCatalogService(db);
+    const category = service.createCategory({ name: 'Lighting' });
+    const product = service.createProduct({ name: 'Lamp', category_id: category.id, daily_price_toman: 2000, is_active: false }, 1);
+    service.deleteProduct(product.id);
+    service.deleteCategory(category.id);
+    assert.throws(() => service.restoreProduct(product.id, false),
+      (error) => error instanceof ProductCatalogError);
+    service.restoreCategory(category.id, true);
+    const restored = service.restoreProduct(product.id, false);
+    assert.equal(restored.is_active, false);
+    assert.equal(db.prepare('SELECT deleted_at FROM products WHERE id = ?').get(product.id).deleted_at, null);
+  } finally { db.close(); }
+});

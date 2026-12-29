@@ -3,7 +3,8 @@
     :is-open="isOpen"
     :title="title"
     :busy="loading"
-    size="sm"
+    :size="thirdText ? 'md' : 'sm'"
+    dialog-class="confirm-dialog"
     :z-index="170"
     :show-close="false"
     body-class="text-center"
@@ -18,10 +19,13 @@
     <p class="text-sm leading-7 text-slate-600">{{ message }}</p>
 
     <template #footer>
-      <AppButton :variant="confirmVariant" size="lg" :loading="loading" @click="$emit('confirm')">
+      <AppButton v-if="thirdText" class="w-full min-w-0" variant="success" :disabled="loading" @click="$emit('third')">
+        {{ thirdText }}
+      </AppButton>
+      <AppButton class="w-full min-w-0" :variant="confirmVariant" :loading="loading" @click="$emit('confirm')">
         {{ loading ? loadingText : confirmText }}
       </AppButton>
-      <AppButton variant="secondary" size="lg" :disabled="loading" @click="$emit('cancel')">
+      <AppButton class="w-full min-w-0" variant="secondary" :disabled="loading" @click="$emit('cancel')">
         {{ cancelText }}
       </AppButton>
     </template>
@@ -39,6 +43,7 @@ defineProps({
   loading: { type: Boolean, default: false },
   confirmText: { type: String, default: 'بله، حذف شود' },
   cancelText: { type: String, default: 'انصراف' },
+  thirdText: { type: String, default: '' },
   loadingText: { type: String, default: 'در حال انجام...' },
   confirmVariant: {
     type: String,
@@ -47,5 +52,5 @@ defineProps({
   }
 });
 
-defineEmits(['confirm', 'cancel']);
+defineEmits(['confirm', 'cancel', 'third']);
 </script>

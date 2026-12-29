@@ -5,6 +5,7 @@ const {
   createProductCatalogService
 } = require('../services/productCatalogService');
 const { createProductPriceVersionPdfService } = require('../services/productPriceVersionPdfService');
+const { recordAudit } = require('../services/auditTrailService');
 
 const catalogService = createProductCatalogService(db);
 const priceVersionPdfService = createProductPriceVersionPdfService(db, catalogService);
@@ -35,7 +36,13 @@ function getCatalog(_req, res) {
 function createCategory(req, res) {
   if (hasValidationErrors(req, res)) return undefined;
   try {
-    return res.status(201).json(catalogService.createCategory(req.body));
+    const category = db.transaction(() => {
+      const created = catalogService.createCategory(req.body);
+      recordAudit(db, { actorUserId: req.user.id, entityType: 'PRODUCT_CATEGORY', entityId: created.id,
+        action: 'CREATE_PRODUCT_CATEGORY', after: created });
+      return created;
+    })();
+    return res.status(201).json(category);
   } catch (error) {
     return handleError(error, res);
   }
@@ -44,7 +51,14 @@ function createCategory(req, res) {
 function updateCategory(req, res) {
   if (hasValidationErrors(req, res)) return undefined;
   try {
-    return res.json(catalogService.updateCategory(req.params.id, req.body));
+    const category = db.transaction(() => {
+      const before = db.prepare('SELECT * FROM product_categories WHERE id = ?').get(req.params.id);
+      const updated = catalogService.updateCategory(req.params.id, req.body);
+      recordAudit(db, { actorUserId: req.user.id, entityType: 'PRODUCT_CATEGORY', entityId: updated.id,
+        action: 'UPDATE_PRODUCT_CATEGORY', before, after: updated });
+      return updated;
+    })();
+    return res.json(category);
   } catch (error) {
     return handleError(error, res);
   }
@@ -53,16 +67,46 @@ function updateCategory(req, res) {
 function deleteCategory(req, res) {
   if (hasValidationErrors(req, res)) return undefined;
   try {
-    return res.json(catalogService.deleteCategory(req.params.id));
+    const deleted = db.transaction(() => {
+      const before = db.prepare('SELECT * FROM product_categories WHERE id = ?').get(req.params.id);
+      const result = catalogService.deleteCategory(req.params.id);
+      recordAudit(db, { actorUserId: req.user.id, entityType: 'PRODUCT_CATEGORY', entityId: result.id,
+        action: 'DELETE_PRODUCT_CATEGORY', before, after: { deleted: true } });
+      return result;
+    })();
+    return res.json(deleted);
   } catch (error) {
     return handleError(error, res);
   }
 }
 
+function restoreCategory(req, res) {
+  if (hasValidationErrors(req, res)) return undefined;
+  try {
+    const category = db.transaction(() => {
+      const log = db.prepare(`SELECT before_json FROM audit_logs WHERE entity_type = 'PRODUCT_CATEGORY'
+        AND entity_id = ? AND action = 'DELETE_PRODUCT_CATEGORY' ORDER BY id DESC LIMIT 1`).get(String(req.params.id));
+      const before = log?.before_json ? JSON.parse(log.before_json) : null;
+      if (!before) throw new ProductCatalogError('No deletion snapshot found', 409);
+      const restored = catalogService.restoreCategory(req.params.id, Boolean(before.is_active));
+      recordAudit(db, { actorUserId: req.user.id, entityType: 'PRODUCT_CATEGORY', entityId: restored.id,
+        action: 'RESTORE_PRODUCT_CATEGORY', before: { deleted: true }, after: restored });
+      return restored;
+    })();
+    return res.json(category);
+  } catch (error) { return handleError(error, res); }
+}
+
 function createProduct(req, res) {
   if (hasValidationErrors(req, res)) return undefined;
   try {
-    return res.status(201).json(catalogService.createProduct(req.body, req.user.id));
+    const product = db.transaction(() => {
+      const created = catalogService.createProduct(req.body, req.user.id);
+      recordAudit(db, { actorUserId: req.user.id, entityType: 'PRODUCT', entityId: created.id,
+        action: 'CREATE_PRODUCT', after: created });
+      return created;
+    })();
+    return res.status(201).json(product);
   } catch (error) {
     return handleError(error, res);
   }
@@ -71,7 +115,14 @@ function createProduct(req, res) {
 function updateProduct(req, res) {
   if (hasValidationErrors(req, res)) return undefined;
   try {
-    return res.json(catalogService.updateProduct(req.params.id, req.body, req.user.id));
+    const product = db.transaction(() => {
+      const before = db.prepare('SELECT * FROM products WHERE id = ?').get(req.params.id);
+      const updated = catalogService.updateProduct(req.params.id, req.body, req.user.id);
+      recordAudit(db, { actorUserId: req.user.id, entityType: 'PRODUCT', entityId: updated.id,
+        action: 'UPDATE_PRODUCT', before, after: updated });
+      return updated;
+    })();
+    return res.json(product);
   } catch (error) {
     return handleError(error, res);
   }
@@ -80,7 +131,15 @@ function updateProduct(req, res) {
 function updateProducts(req, res) {
   if (hasValidationErrors(req, res)) return undefined;
   try {
-    return res.json(catalogService.updateProducts(req.body.items, req.user.id));
+    const result = db.transaction(() => {
+      const before = new Map(req.body.items.map((item) => [Number(item.id),
+        db.prepare('SELECT * FROM products WHERE id = ?').get(item.id)]));
+      const updated = catalogService.updateProducts(req.body.items, req.user.id);
+      for (const product of updated.products) recordAudit(db, { actorUserId: req.user.id,
+        entityType: 'PRODUCT', entityId: product.id, action: 'UPDATE_PRODUCT', before: before.get(product.id), after: product });
+      return updated;
+    })();
+    return res.json(result);
   } catch (error) {
     return handleError(error, res);
   }
@@ -89,10 +148,34 @@ function updateProducts(req, res) {
 function deleteProduct(req, res) {
   if (hasValidationErrors(req, res)) return undefined;
   try {
-    return res.json(catalogService.deleteProduct(req.params.id));
+    const deleted = db.transaction(() => {
+      const before = db.prepare('SELECT * FROM products WHERE id = ?').get(req.params.id);
+      const result = catalogService.deleteProduct(req.params.id);
+      recordAudit(db, { actorUserId: req.user.id, entityType: 'PRODUCT', entityId: result.id,
+        action: 'DELETE_PRODUCT', before, after: { deleted: true } });
+      return result;
+    })();
+    return res.json(deleted);
   } catch (error) {
     return handleError(error, res);
   }
+}
+
+function restoreProduct(req, res) {
+  if (hasValidationErrors(req, res)) return undefined;
+  try {
+    const product = db.transaction(() => {
+      const log = db.prepare(`SELECT before_json FROM audit_logs WHERE entity_type = 'PRODUCT'
+        AND entity_id = ? AND action = 'DELETE_PRODUCT' ORDER BY id DESC LIMIT 1`).get(String(req.params.id));
+      const before = log?.before_json ? JSON.parse(log.before_json) : null;
+      if (!before) throw new ProductCatalogError('No deletion snapshot found', 409);
+      const restored = catalogService.restoreProduct(req.params.id, Boolean(before.is_active));
+      recordAudit(db, { actorUserId: req.user.id, entityType: 'PRODUCT', entityId: restored.id,
+        action: 'RESTORE_PRODUCT', before: { deleted: true }, after: restored });
+      return restored;
+    })();
+    return res.json(product);
+  } catch (error) { return handleError(error, res); }
 }
 
 function getPriceHistory(req, res) {
@@ -124,7 +207,14 @@ function getPriceVersion(req, res) {
 function createPriceVersion(req, res) {
   if (hasValidationErrors(req, res)) return undefined;
   try {
-    return res.status(201).json(catalogService.createPriceVersion(req.body, req.user.id));
+    const version = db.transaction(() => {
+      const created = catalogService.createPriceVersion(req.body, req.user.id);
+      recordAudit(db, { actorUserId: req.user.id, entityType: 'PRICE_VERSION', entityId: created.id,
+        action: 'CREATE_PRICE_VERSION', after: { id: created.id, version_number: created.version_number,
+          product_count: created.product_count } });
+      return created;
+    })();
+    return res.status(201).json(version);
   } catch (error) {
     return handleError(error, res);
   }
@@ -156,10 +246,12 @@ module.exports = {
   createCategory,
   updateCategory,
   deleteCategory,
+  restoreCategory,
   createProduct,
   updateProduct,
   updateProducts,
   deleteProduct,
+  restoreProduct,
   getPriceHistory,
   listPriceVersions,
   getPriceVersion,

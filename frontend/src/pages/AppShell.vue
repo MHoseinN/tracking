@@ -89,6 +89,9 @@ const primaryNavigation = [
 ];
 
 const additionalNavigation = computed(() => [
+  { label: 'تاریخچه عملیات', to: '/activity', roles: ['MANAGER'] },
+  { label: 'گزارش محصولات', to: '/reports/products' },
+  { label: 'گزارش مالی روزانه', to: '/reports/daily-finance' },
   { label: 'اموال خسارتی', to: '/damaged-assets', roles: ['MANAGER', 'ADMIN'] },
   { label: 'تعمیرکننده‌ها', to: '/damaged-assets/repairers', roles: ['MANAGER', 'ADMIN'] },
   { label: 'مدیریت محصولات', to: '/products/manage' },

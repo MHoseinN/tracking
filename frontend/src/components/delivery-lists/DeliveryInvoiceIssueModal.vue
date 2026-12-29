@@ -1,18 +1,11 @@
 <template>
-  <Teleport to="body">
-    <div v-if="isOpen" class="fixed inset-0 z-[150] flex items-center justify-center bg-slate-950/50 p-4">
-      <div class="max-h-[95vh] w-full max-w-7xl overflow-y-auto rounded-lg bg-white shadow-2xl">
-        <header
-          class="sticky top-0 z-10 flex items-center justify-between border-b border-slate-300 bg-white px-6 py-5">
-          <div>
-            <h2 class="text-xl font-black text-slate-900">بررسی و ساخت فاکتور</h2>
-            <p class="mt-1 text-xs text-slate-500">{{ preview?.list?.list_number }} — فقط اقلامی که واقعاً برگشته‌اند
-            </p>
-          </div>
-          <button type="button" class="app-icon-button" :disabled="saving" @click="$emit('close')">✕</button>
-        </header>
-
-        <div class="space-y-6 p-6">
+  <AppModal :is-open="isOpen" title="بررسی و ساخت فاکتور"
+    :description="`${preview?.list?.list_number || ''} — فقط اقلامی که واقعاً برگشته‌اند`"
+    size="xl" :busy="saving" dialog-class="invoice-issue-dialog" body-class="space-y-6" @close="$emit('close')">
+        <div class="invoice-issue-content space-y-6">
+          <div class="ops-metrics"><div class="ops-metric"><span class="ops-metric__label">اقلام برگشتی</span><strong class="ops-metric__value">{{ formatNumber(rows.length) }}</strong></div>
+            <div class="ops-metric ops-metric--amber"><span class="ops-metric__label">اقلام در فاکتور</span><strong class="ops-metric__value">{{ formatNumber(includedRows.length) }}</strong></div>
+            <div class="ops-metric ops-metric--blue"><span class="ops-metric__label">مبلغ نهایی</span><strong class="ops-metric__value">{{ formatCurrency(finalAmount) }}</strong></div></div>
           <section>
             <h3 class="mb-3 text-sm font-black text-slate-800">اقلام قابل صدور</h3>
             <p class="mb-3 text-xs text-slate-500">تیک اقلام بدون هزینه را بردارید تا در فاکتور نیایند؛ رفت‌وبرگشت آن‌ها در لیست حفظ می‌شود.</p>
@@ -138,14 +131,12 @@
             errorMessage }}</p>
         </div>
 
-        <footer class="sticky bottom-0 flex justify-end gap-3 border-t border-slate-300 bg-white px-6 py-4">
+        <template #footer>
           <button type="button" class="app-button-secondary" :disabled="saving" @click="$emit('close')">انصراف</button>
           <button type="button" class="app-button-primary" :disabled="saving || !rows.length"
             @click="validateAndConfirm">{{ onlyExclusions ? 'ثبت اقلام بدون هزینه' : 'بررسی نهایی و صدور' }}</button>
-        </footer>
-      </div>
-    </div>
-  </Teleport>
+        </template>
+  </AppModal>
 
   <ConfirmModal :is-open="confirming" :title="onlyExclusions ? 'ثبت اقلام بدون هزینه' : 'صدور قطعی فاکتور'"
     :message="onlyExclusions ? 'این اقلام در سابقه برگشت لیست می‌مانند و فاکتوری برای آن‌ها صادر نمی‌شود. ثبت شوند؟' : 'پس از صدور، اقلام این مرحله فاکتورشده محسوب می‌شوند. آیا اطلاعات جدول را تأیید می‌کنید؟'" :loading="saving"
@@ -156,6 +147,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
 import ConfirmModal from '../ConfirmModal.vue';
+import AppModal from '../ui/AppModal.vue';
 import { toPersianDate } from '../../utils/dateConverter';
 
 const props = defineProps({

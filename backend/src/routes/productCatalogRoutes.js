@@ -1,15 +1,18 @@
 const express = require('express');
 const { body, param } = require('express-validator');
 const authMiddleware = require('../middleware/authMiddleware');
+const requireRole = require('../middleware/requireRole');
 const {
   getCatalog,
   createCategory,
   updateCategory,
   deleteCategory,
+  restoreCategory,
   createProduct,
   updateProduct,
   updateProducts,
   deleteProduct,
+  restoreProduct,
   getPriceHistory,
   listPriceVersions,
   getPriceVersion,
@@ -49,6 +52,7 @@ router.put('/categories/:id', [
   body('is_active').optional().isBoolean()
 ], updateCategory);
 router.delete('/categories/:id', [idValidation], deleteCategory);
+router.post('/categories/:id/restore', [requireRole('MANAGER'), idValidation], restoreCategory);
 
 router.post('/', [
   body('name').isString().trim().isLength({ min: 1, max: 255 }),
@@ -76,6 +80,7 @@ router.put('/:id', [
   body('price_change_reason').optional({ nullable: true }).isString().isLength({ max: 500 })
 ], updateProduct);
 router.delete('/:id', [idValidation], deleteProduct);
+router.post('/:id/restore', [requireRole('MANAGER'), idValidation], restoreProduct);
 router.get('/:id/price-history', [idValidation], getPriceHistory);
 
 module.exports = router;

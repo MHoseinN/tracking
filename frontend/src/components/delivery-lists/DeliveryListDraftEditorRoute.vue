@@ -2,10 +2,10 @@
   <div>
     <AppRouteHeader v-if="!embedded">
       <template #title-suffix>
-        <DeliveryListSaveIndicators v-if="!loading" :list-number="loadedListNumber"
-          :status-text="saveStatusText" :status-class="saveStatusClass" />
+        <DeliveryListSaveIndicators v-if="!loading" :list-number="loadedListNumber" :status-text="saveStatusText"
+          :status-class="saveStatusClass" />
       </template>
-      <button type="button" class="app-button-primary w-full bg-emerald-600 hover:bg-emerald-700" :disabled="finalizing"
+      <button type="button" class="app-button-primary w-full bg-emerald-600 hover:bg-emerald-700" :disabled="finalizing || (!isDraft && !hasUnsavedChanges)"
         @click="openFinalizeConfirm">
         {{ finalizing ? (isDraft ? 'در حال ثبت تحویل...' : 'در حال ذخیره...') : (isDraft ? 'ثبت نهایی تحویل' : 'ذخیره') }}
       </button>
@@ -24,7 +24,7 @@
                 <button type="button" class="draft-customer-selected-name" title="تغییر مشتری"
                   @click="beginCustomerChange">{{ selectedCustomer?.name || form.customerName }}</button>
                 <small v-if="selectedCustomer?.referrer" class="draft-customer-referrer">
-                   {{ selectedCustomer.referrer }}
+                  {{ selectedCustomer.referrer }}
                 </small>
               </span>
               <input v-show="!form.customerId || customerSearchOpen" ref="customerInputRef"
@@ -36,19 +36,22 @@
                 @keydown.down.prevent="moveCustomerSelection(1)" @keydown.up.prevent="moveCustomerSelection(-1)"
                 @keydown.enter.prevent="selectHighlightedCustomer"
                 @keydown.escape.prevent="closeCustomerSearchImmediately" />
-              <button v-if="!form.customerId || customerClearMode" type="button" title="ایجاد مشتری جدید" aria-label="ایجاد مشتری جدید"
-                @click="showCustomerModal = true">+</button>
-              <button v-else type="button" class="draft-customer-clear-button"
-                title="پاک کردن انتخاب مشتری" aria-label="پاک کردن انتخاب مشتری"
-                @mousedown.prevent @click="clearSelectedCustomer">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5" /></svg>
+              <button v-if="!form.customerId || customerClearMode" type="button" title="ایجاد مشتری جدید"
+                aria-label="ایجاد مشتری جدید" @click="showCustomerModal = true">+</button>
+              <button v-else type="button" class="draft-customer-clear-button" title="پاک کردن انتخاب مشتری"
+                aria-label="پاک کردن انتخاب مشتری" @mousedown.prevent @click="clearSelectedCustomer">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round"
+                    d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5" />
+                </svg>
               </button>
               <button v-if="form.customerId && !customerClearMode" type="button" class="draft-customer-profile-button"
-                title="مشاهده صفحه مشتری" aria-label="مشاهده صفحه مشتری"
-                @mousedown.prevent @click="openCustomerProfile">
+                title="مشاهده صفحه مشتری" aria-label="مشاهده صفحه مشتری" @mousedown.prevent
+                @click="openCustomerProfile">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M14 5h5v5M19 5l-8 8" />
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5" />
+                  <path stroke-linecap="round" stroke-linejoin="round"
+                    d="M19 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5" />
                 </svg>
               </button>
             </div>
@@ -105,11 +108,10 @@
           <label class="draft-field draft-field--recipient">
             <span class="draft-field__label">تحویل‌گیرنده (اختیاری)</span>
             <div class="draft-customer-control">
-              <input v-model="form.recipientName" type="text" maxlength="255"
-                placeholder="نام را جست‌وجو یا تایپ کنید" autocomplete="off" role="combobox"
-                aria-autocomplete="list" aria-controls="recipient-search-results" :aria-expanded="recipientSearchOpen"
-                :aria-activedescendant="activeRecipientOptionId" @focus="openRecipientSearch"
-                @input="recipientActiveIndex = -1" @blur="closeRecipientSearch"
+              <input v-model="form.recipientName" type="text" maxlength="255" placeholder="نام را جست‌وجو یا تایپ کنید"
+                autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="recipient-search-results"
+                :aria-expanded="recipientSearchOpen" :aria-activedescendant="activeRecipientOptionId"
+                @focus="openRecipientSearch" @input="recipientActiveIndex = -1" @blur="closeRecipientSearch"
                 @keydown.down.prevent="moveRecipientSelection(1)" @keydown.up.prevent="moveRecipientSelection(-1)"
                 @keydown.enter.prevent="selectHighlightedRecipient"
                 @keydown.escape.prevent="closeRecipientSearchImmediately" />
@@ -118,7 +120,8 @@
               <button v-for="(customerOption, recipientIndex) in filteredRecipients"
                 :id="recipientOptionId(customerOption)" :key="customerOption.id" type="button" role="option"
                 :class="{ 'draft-customer-result--active': recipientActiveIndex === recipientIndex }"
-                :aria-selected="recipientActiveIndex === recipientIndex" @mouseenter="recipientActiveIndex = recipientIndex"
+                :aria-selected="recipientActiveIndex === recipientIndex"
+                @mouseenter="recipientActiveIndex = recipientIndex"
                 @mousedown.prevent="selectRecipient(customerOption)">
                 <span class="draft-customer-result__identity">
                   <span class="draft-customer-result__name">
@@ -137,7 +140,8 @@
           </label>
           <label class="draft-field draft-field--row-two-date">
             <span class="draft-field__label">تاریخ تقریبی برگشت</span>
-            <JalaliDatePicker v-model="form.expectedReturnDate" :show-tomorrow-shortcut="true" input-class="draft-field__control" />
+            <JalaliDatePicker v-model="form.expectedReturnDate" :show-tomorrow-shortcut="true"
+              input-class="draft-field__control" />
           </label>
           <label class="draft-field draft-field--row-two-time">
             <span class="draft-field__label">ساعت تقریبی برگشت</span>
@@ -166,7 +170,14 @@
                 </th>
                 <th>مانده</th>
                 <th>توضیحات</th>
-                <th>برگشت کامل</th>
+                <th class="">
+                  <label class="return-all-check">
+                      <span>برگشت کامل</span>
+                    <input v-if="!isDraft" type="checkbox" :checked="allReturnsSelected"
+                      :disabled="!activeItems.some((item) => currentRemaining(item) > 0)"
+                      @change="toggleAllReturns($event.target.checked)" />
+                      </label>
+                      </th>
                 <th>عملیات</th>
               </tr>
             </thead>
@@ -205,7 +216,8 @@
                       </button>
                       <button v-if="rowSearchState[item.localKey].query.trim()" type="button"
                         class="draft-product-result" @mousedown.prevent="selectCustomProductForRow(item)">
-                        <span class="draft-product-result__name">ثبت «{{ rowSearchState[item.localKey].query.trim() }}» به صورت محصول آزاد</span>
+                        <span class="draft-product-result__name">ثبت «{{ rowSearchState[item.localKey].query.trim() }}»
+                          به صورت محصول آزاد</span>
                         <strong>قیمت در فاکتور</strong>
                       </button>
                       <div v-if="!searchableProductsForRow(item).length && !rowSearchState[item.localKey].query.trim()"
@@ -215,10 +227,12 @@
                 </td>
                 <td class="quantity-cell">
                   <div class="draft-stepper draft-stepper--compact draft-stepper--delivered">
-                    <button type="button" :disabled="!item.product_name_snapshot" @click="decrementQuantity(item)">−</button>
+                    <button type="button" :disabled="!item.product_name_snapshot"
+                      @click="decrementQuantity(item)">−</button>
                     <input v-model.number="item.delivered_quantity" type="number" :min="aggregateReturned(item) || 1"
                       step="1" :disabled="!item.product_name_snapshot" />
-                    <button type="button" :disabled="!item.product_name_snapshot" @click="incrementQuantity(item)">+</button>
+                    <button type="button" :disabled="!item.product_name_snapshot"
+                      @click="incrementQuantity(item)">+</button>
                   </div>
                 </td>
                 <td class="quantity-cell">
@@ -261,7 +275,8 @@
                     <button type="button" class="damage-action-button" :title="damageButtonTitle(item)"
                       aria-label="ثبت و پیگیری خسارت"
                       :class="{ 'damage-action-button--active': displayedDamageQuantity(item) > 0 }"
-                      :disabled="isDraft || !item.product_name_snapshot || !canManageDamage(item)" @click="openDamageDialog(item)">
+                      :disabled="isDraft || !item.product_name_snapshot || !canManageDamage(item)"
+                      @click="openDamageDialog(item)">
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path
                           d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-8 8l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 8-8z" />
@@ -269,9 +284,11 @@
                       <span v-if="displayedDamageQuantity(item)" class="damage-action-button__badge">{{
                         formatNumber(displayedDamageQuantity(item)) }}</span>
                     </button>
-                    <button type="button" class="item-schedule-button" title="تاریخ تقریبی برگشت این محصول"
-                      aria-label="ویرایش تاریخ تقریبی برگشت محصول"
-                      :disabled="isDraft || !item.product_name_snapshot || currentRemaining(item) === 0"
+                    <button type="button" class="item-schedule-button"
+                      :class="{ 'item-schedule-button--custom': hasDifferentDeliveryDate(item) }"
+                      :title="hasDifferentDeliveryDate(item) ? `تحویل با تاریخ متفاوت: ${item.deliveryDate} ${item.deliveryTime}` : 'تاریخ تحویل مطابق لیست'"
+                      :aria-label="hasDifferentDeliveryDate(item) ? `ویرایش تاریخ تحویل متفاوت: ${item.deliveryDate} ${item.deliveryTime}` : 'ویرایش تاریخ تحویل محصول'"
+                      :disabled="isDraft || !item.product_name_snapshot"
                       @click="openItemScheduleDialog(item)">
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path d="M8 2v4m8-4v4M3 10h18" />
@@ -311,22 +328,28 @@
               :disabled="returning || !pendingReturnCount" @click="openReturnConfirm">
               ثبت دریافت‌ها
             </button>
+            <span v-if="!isDraft" class="list-status-pill">{{ listDeliveryStatus }}</span>
           </div>
-          <div class="draft-price-summary">
-            <div class="draft-estimated-price">
-              <span>قیمت روزانه لیست</span>
-              <strong>{{ formatCurrency(dailyListPrice) }}</strong>
+          <div class="draft-summary-group">
+            <div v-if="!isDraft && primaryReturnAt" class="draft-return-date-card">
+              <span>زمان برگشت بیشترین اقلام</span>
+              <strong>{{ formatReturnEventDate(primaryReturnAt) }}</strong>
             </div>
-            <div class="draft-estimated-price draft-estimated-price--total">
-              <span>قیمت براساس {{ formatNumber(estimatedBillingDays) }} روز (تقریبی)</span>
-              <strong>{{ formatCurrency(estimatedListPrice) }}</strong>
+            <div class="draft-price-summary">
+              <div class="draft-estimated-price">
+                <span>قیمت روزانه لیست</span>
+                <strong>{{ formatCurrency(dailyListPrice) }}</strong>
+              </div>
+              <div class="draft-estimated-price draft-estimated-price--total">
+                <span>{{ registeredReturnEvents.length ? (hasRemainingItems ? 'مبلغ اقلام برگشتی' : 'قیمت نهایی') : 'قیمت تقریبی' }}</span>
+                <strong>{{ formatCurrency(registeredReturnEvents.length ? actualReturnedPrice : estimatedListPrice) }}</strong>
+              </div>
             </div>
           </div>
         </footer>
-
         <section v-if="!embedded && !isDraft && registeredReturnEvents.length" class="return-history-panel">
           <div class="return-history-panel__heading">
-            <div><strong>سوابق دریافت و بررسی سلامت</strong><span>تاریخ برگشت و وضعیت سلامت اقلام قابل اصلاح است.</span>
+            <div><strong>سوابق دریافت و بررسی سلامت</strong><span>جزئیات هر نوبت دریافت و خسارت</span>
             </div>
           </div>
           <article v-for="event in registeredReturnEvents" :key="event.id" class="return-event-card">
@@ -363,10 +386,10 @@
     <ConfirmModal :is-open="isDraft && showFinalizeConfirm" title="ثبت نهایی تحویل" :message="finalizeConfirmMessage"
       :loading="finalizing" confirm-text="بله، تحویل ثبت شود" loading-text="در حال ثبت تحویل..."
       @confirm="confirmFinalize" @cancel="showFinalizeConfirm = false" />
-    <ConfirmModal :is-open="showLeaveConfirm" title="خروج بدون ذخیره؟"
-      message="تغییرات ذخیره‌نشده این لیست از بین می‌رود."
-      confirm-text="خروج و لغو تغییرات" cancel-text="ماندن در صفحه"
-      @confirm="resolveLeaveConfirm(true)" @cancel="resolveLeaveConfirm(false)" />
+    <ConfirmModal :is-open="showLeaveConfirm" title="تغییرات ذخیره‌نشده"
+      message="تغییرات ذخیره‌نشده این لیست از بین می‌رود." confirm-text="خروج بدون ذخیره" cancel-text="ماندن"
+      third-text="ذخیره و خروج" @confirm="resolveLeaveConfirm(true)" @cancel="resolveLeaveConfirm(false)"
+      @third="saveAndLeave" />
 
     <CustomerFormModal :is-open="showCustomerModal" :existing-customers="invoiceStore.customers"
       @close="showCustomerModal = false" @saved="handleCustomerSaved" />
@@ -444,24 +467,26 @@
         <button type="button" class="app-button-secondary" :disabled="savingReturnEdit"
           @click="closeReturnEventEditor">انصراف</button>
         <button type="button" class="app-button-primary" :disabled="savingReturnEdit" @click="saveReturnEventEdit">
-          {{ savingReturnEdit ? 'در حال ذخیره...' : 'ذخیره اصلاحات' }}
+          اعمال در صفحه
         </button>
       </template>
     </AppModal>
 
-    <AppModal :is-open="Boolean(itemScheduleTarget)" title="تاریخ تقریبی برگشت محصول"
-      :description="itemScheduleTarget?.product_name_snapshot || ''" size="sm" @close="closeItemScheduleDialog">
+    <AppModal :is-open="Boolean(itemScheduleTarget)" :title="itemScheduleChoiceRequired ? 'تاریخ تحویل قلم جدید' : 'تاریخ تحویل محصول'"
+      :description="itemScheduleChoiceRequired ? 'تاریخ لیست را تأیید کنید یا تاریخ و ساعت متفاوت وارد کنید.' : itemScheduleTarget?.product_name_snapshot || ''"
+      size="md" dialog-class="item-date-dialog" @close="closeItemScheduleDialog">
       <div class="return-confirm-fields">
-        <label class="draft-field"><span class="draft-field__label">تاریخ تقریبی</span>
+        <label class="draft-field"><span class="draft-field__label">تاریخ تحویل</span>
           <JalaliDatePicker v-model="itemScheduleDate" input-class="draft-field__control" />
         </label>
-        <label class="draft-field"><span class="draft-field__label">ساعت تقریبی</span>
+        <label class="draft-field"><span class="draft-field__label">ساعت تحویل</span>
           <TimePicker24 v-model="itemScheduleTime" input-class="draft-field__control" />
         </label>
       </div>
       <template #footer>
-        <button type="button" class="app-button-secondary" @click="useOverallItemSchedule">بدون تاریخ جداگانه</button>
-        <button type="button" class="app-button-primary" @click="saveItemSchedule">ذخیره تاریخ محصول</button>
+        <button type="button" class="app-button-secondary" @click="useOverallItemSchedule">ثبت با تاریخ لیست</button>
+        <button type="button" class="app-button-secondary" @click="closeItemScheduleDialog">انصراف</button>
+        <button type="button" class="app-button-primary" @click="saveItemSchedule">ثبت تاریخ</button>
       </template>
     </AppModal>
 
@@ -517,6 +542,8 @@ import TimePicker24 from '../TimePicker24.vue';
 import { useDeliveryListStore } from '../../stores/deliveryListStore';
 import { useInvoiceStore } from '../../stores/invoiceStore';
 import { useProductCatalogStore } from '../../stores/productCatalogStore';
+import { deliveryListService } from '../../modules/delivery-lists/api/deliveryList.service';
+import { getApiErrorMessage } from '../../utils/apiError';
 import { getCurrentPersianDate, toGregorianDate, toPersianDate } from '../../utils/dateConverter';
 import { calculateBillingDays } from '../../utils/billingDays';
 import { normalizeTextDigits, toPersianDigits } from '../../utils/numberSearch';
@@ -568,6 +595,7 @@ const savingReturnEdit = ref(false);
 const itemScheduleTarget = ref(null);
 const itemScheduleDate = ref('');
 const itemScheduleTime = ref('');
+const itemScheduleChoiceRequired = ref(false);
 const isFocusedDamageEdit = computed(() => Number(editReturnFocusItemId.value) > 0);
 const focusedReturnEditItem = computed(() => editReturnItems.value
   .find((item) => Number(item.id) === Number(editReturnFocusItemId.value)) || null);
@@ -611,7 +639,8 @@ const displayItems = computed(() => form.items);
 const returnReceiverNames = computed(() => [...new Set(registeredReturnEvents.value
   .map((event) => event.received_by_name).filter(Boolean))].join('، '));
 const isDraft = computed(() => loadedStatus.value === 'DRAFT');
-const hasUnsavedChanges = computed(() => revision.value > persistedRevision.value);
+const pendingReturnEdits = ref({});
+const hasUnsavedChanges = computed(() => revision.value > persistedRevision.value || Object.keys(pendingReturnEdits.value).length > 0);
 const customerSearchValue = computed({
   get: () => customerClearMode.value ? customerInputDraft.value : form.customerName,
   set: (value) => {
@@ -722,7 +751,36 @@ const dailyListPrice = computed(() => activeItems.value.reduce((sum, item) => (
   * Math.max(0, Math.round(Number(item.daily_price_toman) || 0))
 ), 0));
 const estimatedListPrice = computed(() => dailyListPrice.value * estimatedBillingDays.value);
+const hasRemainingItems = computed(() => activeItems.value.some((item) => currentRemaining(item) > 0));
+const actualReturnedPrice = computed(() => {
+  const prices = new Map(activeItems.value.map((item) => [Number(item.id), Math.max(0, Number(item.daily_price_toman) || 0)]));
+  return registeredReturnEvents.value.reduce((sum, event) => sum + (event.items || []).reduce((total, item) => (
+    total + (Number(item.healthy_quantity || 0) + Number(item.damaged_quantity || 0))
+      * Math.max(1, Number(item.final_charged_days) || 1)
+      * (prices.get(Number(item.delivery_list_item_id)) || 0)
+  ), 0), 0);
+});
+const primaryReturnAt = computed(() => {
+  const quantities = new Map();
+  registeredReturnEvents.value.forEach((event) => {
+    const quantity = (event.items || []).reduce((sum, item) => sum
+      + Number(item.healthy_quantity || 0) + Number(item.damaged_quantity || 0), 0);
+    quantities.set(event.returned_at, (quantities.get(event.returned_at) || 0) + quantity);
+  });
+  return [...quantities.entries()].sort((a, b) => b[1] - a[1] || Date.parse(b[0]) - Date.parse(a[0]))[0]?.[0] || '';
+});
 const pendingReturnCount = computed(() => activeItems.value.filter((item) => returnEntryFor(item).returnQuantity > 0).length);
+const allReturnsSelected = computed(() => {
+  const remainingItems = activeItems.value.filter((item) => currentRemaining(item) > 0);
+  return remainingItems.length > 0 && remainingItems.every((item) => isFullReturnSelected(item));
+});
+const listDeliveryStatus = computed(() => {
+  if (loadedStatus.value === 'NEEDS_FOLLOW_UP') return 'نیاز به پیگیری';
+  const remaining = activeItems.value.reduce((sum, item) => sum + currentRemaining(item), 0);
+  if (!remaining) return 'برگشته';
+  if (form.expectedReturnDate && Date.parse(combineDateTime(form.expectedReturnDate, form.expectedReturnTime)) < Date.now()) return 'نیاز به پیگیری';
+  return registeredReturnEvents.value.length ? 'مانده' : 'تحویل شده';
+});
 
 const finalizeConfirmMessage = computed(() => {
   const debt = Number(selectedCustomerSummary.value.balance_toman) || 0;
@@ -744,8 +802,10 @@ const saveStatusText = computed(() => {
   if (saveStatus.value === 'error') return isDraft.value ? 'ذخیره خودکار ناموفق' : 'ذخیره ناموفق';
   return lastSavedAt.value ? `ذخیره شد - ${formatSavedTime(lastSavedAt.value)}` : 'همه تغییرات ذخیره شده';
 });
-defineExpose({ openFinalizeConfirm, openReturnEntry, openReturnEventEditorById, refreshAfterInvoiceChange,
-  hasUnsavedChanges, finalizing, loadedListNumber, saveStatusText, saveStatusClass });
+defineExpose({
+  openFinalizeConfirm, openReturnEntry, openReturnEventEditorById, refreshAfterInvoiceChange,
+  hasUnsavedChanges, finalizing, loadedListNumber, saveStatusText, saveStatusClass
+});
 
 watch(form, scheduleAutosave, { deep: true });
 
@@ -788,6 +848,7 @@ onBeforeUnmount(() => {
 });
 
 async function hydrateDraft(draft) {
+  pendingReturnEdits.value = {};
   hydrating.value = true;
   const now = new Date();
   const today = getCurrentPersianDate();
@@ -815,6 +876,8 @@ async function hydrateDraft(draft) {
   loadedStatus.value = draft.status || 'DRAFT';
   deliveredByName.value = draft.delivered_by_name || '';
   registeredReturnEvents.value = Array.isArray(draft.return_events) ? draft.return_events : [];
+  itemScheduleChoiceRequired.value = false;
+  itemScheduleTarget.value = null;
   registeredInvoices.value = Array.isArray(draft.invoices) ? draft.invoices : [];
   Object.keys(returnEntryState).forEach((key) => delete returnEntryState[key]);
   form.items = (draft.items || []).map((item) => createItemRow(item));
@@ -847,6 +910,46 @@ function scheduleAutosave() {
 
 async function persistDraft() {
   clearTimeout(autosaveTimer);
+  if (!isDraft.value) {
+    if (!hasUnsavedChanges.value) return true;
+    if (activeItems.value.some((item) => !item.id && !item.deliveryDateConfirmed)) {
+      saveError.value = 'برای قلم جدید، تاریخ و ساعت تحویل را تأیید کنید';
+      saveStatus.value = 'error';
+      return false;
+    }
+    if (savePromise) return savePromise;
+    saveStatus.value = 'saving';
+    const formChanged = revision.value > persistedRevision.value;
+    const savingRevision = revision.value;
+    const savingReturnEdits = { ...pendingReturnEdits.value };
+    savePromise = deliveryListService.saveChanges(draftId.value, {
+      version: currentVersion.value,
+      draft: formChanged ? buildPayload() : null,
+      return_edits: Object.entries(savingReturnEdits).map(([id, payload]) => ({ id: Number(id), payload }))
+    }).then(async ({ data }) => {
+      if (revision.value === savingRevision) {
+        await hydrateDraft(data);
+      } else {
+        hydrating.value = true;
+        syncPersistedItemIds(data.items || []);
+        await nextTick();
+        hydrating.value = false;
+        currentVersion.value = Number(data.version);
+        persistedRevision.value = savingRevision;
+        for (const [id, payload] of Object.entries(savingReturnEdits)) {
+          if (pendingReturnEdits.value[id] === payload) delete pendingReturnEdits.value[id];
+        }
+        saveStatus.value = 'dirty';
+      }
+      emit('saved', data);
+      return true;
+    }).catch((error) => {
+      saveStatus.value = 'error';
+      saveError.value = getApiErrorMessage(error, 'ذخیره تغییرات انجام نشد');
+      return false;
+    }).finally(() => { savePromise = null; });
+    return savePromise;
+  }
   if (!initialized.value || revision.value === persistedRevision.value) return true;
   if (savePromise) {
     const previousSaved = await savePromise;
@@ -913,6 +1016,11 @@ function resolveLeaveConfirm(leave) {
   resolve?.(leave);
 }
 
+async function saveAndLeave() {
+  if (!await persistDraft()) return toast.error(saveError.value || 'ذخیره تغییرات انجام نشد');
+  resolveLeaveConfirm(true);
+}
+
 function warnBeforeUnload(event) {
   if (!hasUnsavedChanges.value) return;
   event.preventDefault();
@@ -956,9 +1064,8 @@ function buildPayload() {
       product_name_snapshot: item.product_name_snapshot,
       daily_price_toman: Math.max(0, Math.round(Number(item.daily_price_toman) || 0)),
       delivered_quantity: Math.max(1, Math.round(Number(item.delivered_quantity) || 1)),
-      remaining_expected_return_at: !isDraft.value && currentRemaining(item) > 0
-        ? combineDateTime(item.remainingExpectedReturnDate, item.remainingExpectedReturnTime)
-        : null,
+      delivered_at: combineDateTime(item.deliveryDate, item.deliveryTime),
+      remaining_expected_return_at: null,
       notes: item.notes || null
     }))
   };
@@ -1126,8 +1233,12 @@ function createItemRow(item = {}) {
     delivered_quantity: Math.max(1, Math.round(Number(item.delivered_quantity) || 1)),
     healthy_returned_quantity: Math.max(0, Math.round(Number(item.healthy_returned_quantity) || 0)),
     damaged_quantity: Math.max(0, Math.round(Number(item.damaged_quantity) || 0)),
-    remainingExpectedReturnDate: item.remaining_expected_return_at ? toPersianDate(String(item.remaining_expected_return_at).slice(0, 10)) : '',
-    remainingExpectedReturnTime: item.remaining_expected_return_at ? String(item.remaining_expected_return_at).slice(11, 16) : '',
+    billedItemDays: Number(item.billed_item_days) || 0,
+    minimumChargedDays: Number(item.minimum_charged_days) || 0,
+    maximumChargedDays: Number(item.maximum_charged_days) || 0,
+    deliveryDate: item.delivered_at ? toPersianDate(String(item.delivered_at).slice(0, 10)) : '',
+    deliveryTime: item.delivered_at ? String(item.delivered_at).slice(11, 16) : '',
+    deliveryDateConfirmed: Boolean(item.id || loadedStatus.value === 'DRAFT'),
     notes: item.notes || ''
   };
 }
@@ -1152,12 +1263,8 @@ function closeAddRowsMenuOnOutside(event) {
 }
 
 function searchableProductsForRow(item) {
-  const selectedIds = new Set(activeItems.value
-    .filter((selectedItem) => selectedItem.localKey !== item.localKey)
-    .map((selectedItem) => Number(selectedItem.product_id)));
   const query = normalizeTextDigits(rowSearchState[item.localKey]?.query).trim().toLowerCase();
   return productStore.products
-    .filter((product) => !selectedIds.has(Number(product.id)))
     .filter((product) => !query || [product.name, product.tag].some(
       (value) => normalizeTextDigits(value).toLowerCase().includes(query)))
     .slice(0, 8);
@@ -1185,6 +1292,7 @@ function selectProductForRow(item, product) {
   rowSearchState[item.localKey].query = product.name;
   rowSearchState[item.localKey].open = false;
   rowSearchState[item.localKey].activeIndex = -1;
+  if (!isDraft.value && !item.id) openItemScheduleDialog(item, true);
 }
 
 function selectCustomProductForRow(item) {
@@ -1196,6 +1304,7 @@ function selectCustomProductForRow(item) {
   item.delivered_quantity = Math.max(1, Number(item.delivered_quantity) || 1);
   rowSearchState[item.localKey].open = false;
   rowSearchState[item.localKey].activeIndex = -1;
+  if (!isDraft.value && !item.id) openItemScheduleDialog(item, true);
 }
 
 function productOptionId(item, product) {
@@ -1371,8 +1480,7 @@ async function saveReturnEventEdit() {
     normalizedDamageQuantity(item) > 0 && !String(item.damage_notes || '').trim()
   ));
   if (invalidDamage) return toast.error(`شرح خسارت «${invalidDamage.product_name_snapshot}» را وارد کنید`);
-  savingReturnEdit.value = true;
-  const result = await draftStore.updateReturnEvent(draftId.value, editingReturnEvent.value.id, {
+  const payload = {
     returned_at: returnedAt,
     notes: editReturnNotes.value || null,
     items: editReturnItems.value.map((item) => {
@@ -1384,40 +1492,84 @@ async function saveReturnEventEdit() {
         damage_notes: damaged ? String(item.damage_notes || '').trim() : null
       };
     })
+  };
+  pendingReturnEdits.value = { ...pendingReturnEdits.value, [editingReturnEvent.value.id]: payload };
+  registeredReturnEvents.value = registeredReturnEvents.value.map((event) =>
+    Number(event.id) === Number(editingReturnEvent.value.id)
+      ? {
+        ...event, returned_at: returnedAt, notes: payload.notes,
+        items: event.items.map((item) => {
+          const change = payload.items.find((entry) => entry.id === Number(item.id));
+          return change ? { ...item, ...change } : item;
+        })
+      }
+      : event);
+  hydrating.value = true;
+  form.items.forEach((item) => {
+    item.damaged_quantity = registeredReturnEvents.value.reduce((sum, event) => sum +
+      (event.items || []).filter((entry) => Number(entry.delivery_list_item_id) === Number(item.id))
+        .reduce((itemSum, entry) => itemSum + Number(entry.damaged_quantity || 0), 0), 0);
   });
-  savingReturnEdit.value = false;
-  if (!result.success) return toast.error(result.message);
+  await nextTick();
+  hydrating.value = false;
+  scheduleAutosave();
   closeReturnEventEditor();
-  await hydrateDraft(result.data);
-  emit('saved', result.data);
-  toast.success('سابقه برگشت و وضعیت سلامت اصلاح شد');
+  toast.info('تغییر خسارت در صفحه اعمال شد؛ برای ثبت نهایی دکمه ذخیره را بزنید');
 }
 
-function openItemScheduleDialog(item) {
+function hasDifferentDeliveryDate(item) {
+  return Boolean(item?.deliveryDate && (item.deliveryDate !== form.deliveryDate || item.deliveryTime !== form.deliveryTime));
+}
+
+function openItemScheduleDialog(item, requiresChoice = false) {
   itemScheduleTarget.value = item;
-  itemScheduleDate.value = item.remainingExpectedReturnDate || form.expectedReturnDate;
-  itemScheduleTime.value = item.remainingExpectedReturnTime || form.expectedReturnTime;
+  itemScheduleDate.value = item.deliveryDate || form.deliveryDate;
+  itemScheduleTime.value = item.deliveryTime || form.deliveryTime;
+  itemScheduleChoiceRequired.value = requiresChoice;
 }
 
 function closeItemScheduleDialog() {
+  const itemKey = itemScheduleTarget.value?.localKey;
+  if (itemScheduleChoiceRequired.value && itemScheduleTarget.value) {
+    const item = itemScheduleTarget.value;
+    item.product_id = null;
+    item.product_name_snapshot = '';
+    item.daily_price_toman = 0;
+    item.deliveryDate = '';
+    item.deliveryTime = '';
+    rowSearchState[item.localKey].query = '';
+  }
   itemScheduleTarget.value = null;
   itemScheduleDate.value = '';
   itemScheduleTime.value = '';
+  itemScheduleChoiceRequired.value = false;
+  nextTick(() => {
+    if (itemKey && rowSearchState[itemKey]) rowSearchState[itemKey].open = false;
+  });
 }
 
 function saveItemSchedule() {
   if (!itemScheduleTarget.value || !itemScheduleDate.value || !itemScheduleTime.value) {
-    return toast.error('تاریخ و ساعت تقریبی برگشت محصول را وارد کنید');
+    return toast.error('تاریخ و ساعت تحویل محصول را وارد کنید');
   }
-  itemScheduleTarget.value.remainingExpectedReturnDate = itemScheduleDate.value;
-  itemScheduleTarget.value.remainingExpectedReturnTime = itemScheduleTime.value;
+  const selectedAt = combineDateTime(itemScheduleDate.value, itemScheduleTime.value);
+  const listAt = combineDateTime(form.deliveryDate, form.deliveryTime);
+  if (!selectedAt || !listAt || Date.parse(selectedAt) < Date.parse(listAt)) {
+    return toast.error('تاریخ تحویل محصول نمی‌تواند قبل از تاریخ تحویل لیست باشد');
+  }
+  itemScheduleTarget.value.deliveryDate = itemScheduleDate.value;
+  itemScheduleTarget.value.deliveryTime = itemScheduleTime.value;
+  itemScheduleTarget.value.deliveryDateConfirmed = true;
+  itemScheduleChoiceRequired.value = false;
   closeItemScheduleDialog();
 }
 
 function useOverallItemSchedule() {
   if (!itemScheduleTarget.value) return;
-  itemScheduleTarget.value.remainingExpectedReturnDate = '';
-  itemScheduleTarget.value.remainingExpectedReturnTime = '';
+  itemScheduleTarget.value.deliveryDate = '';
+  itemScheduleTarget.value.deliveryTime = '';
+  itemScheduleTarget.value.deliveryDateConfirmed = true;
+  itemScheduleChoiceRequired.value = false;
   closeItemScheduleDialog();
 }
 
@@ -1461,6 +1613,12 @@ function isFullReturnSelected(item) {
 
 function toggleFullReturn(item, checked) {
   setReturnQuantity(item, checked ? currentRemaining(item) : 0);
+}
+
+function toggleAllReturns(checked) {
+  activeItems.value.forEach((item) => {
+    if (currentRemaining(item) > 0) setReturnQuantity(item, checked ? currentRemaining(item) : 0);
+  });
 }
 
 function setReturnQuantity(item, value) {
@@ -1550,6 +1708,11 @@ async function submitInlineReturn() {
   const selectedItems = activeItems.value.filter((item) => returnEntryFor(item).returnQuantity > 0);
   if (!selectedItems.length) return toast.error('حداقل یک قلم را برای برگشت انتخاب کنید');
   for (const item of selectedItems) {
+    const itemDeliveredAt = combineDateTime(item.deliveryDate, item.deliveryTime)
+      || combineDateTime(form.deliveryDate, form.deliveryTime);
+    if (Date.parse(returnedAt) < Date.parse(itemDeliveredAt)) {
+      return toast.error(`زمان برگشت «${item.product_name_snapshot}» قبل از زمان تحویل آن است`);
+    }
     const state = returnEntryFor(item);
     if (state.damagedQuantity > 0 && !state.damageNotes.trim()) {
       return toast.error(`شرح خسارت «${item.product_name_snapshot}» را وارد کنید`);
@@ -1567,9 +1730,7 @@ async function submitInlineReturn() {
         delivery_list_item_id: Number(item.id),
         healthy_quantity: state.returnQuantity - state.damagedQuantity,
         damaged_quantity: state.damagedQuantity,
-        remaining_expected_return_at: remainingAfterReturn(item) > 0
-          ? combineDateTime(item.remainingExpectedReturnDate, item.remainingExpectedReturnTime)
-          : null,
+        remaining_expected_return_at: null,
         damage_notes: state.damageNotes || null
       };
     })
@@ -1693,7 +1854,11 @@ function formatSavedTime(value) {
   height: 3.25rem;
   width: 100%;
 }
-.draft-list-meta--draft { grid-column: span 8; width: min(8.5rem, 100%); }
+
+.draft-list-meta--draft {
+  grid-column: span 8;
+  width: min(8.5rem, 100%);
+}
 
 .draft-information-grid {
   display: grid;
@@ -1787,20 +1952,40 @@ function formatSavedTime(value) {
 }
 
 @media (min-width: 768px) and (max-width: 1279px) {
-  .draft-information-grid { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .draft-information-grid {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+
   .draft-field--row-one-customer,
-  .draft-field--recipient { grid-column: span 4; }
+  .draft-field--recipient {
+    grid-column: span 4;
+  }
+
   .draft-field--row-one-date,
   .draft-field--row-one-time,
   .draft-field--row-two-date,
-  .draft-field--row-two-time { grid-column: span 2; }
-  .draft-list-meta { grid-column: span 4; }
-  .draft-list-meta--draft { grid-column: span 4; }
-  .draft-field--staff { grid-column: span 3; }
-  .draft-notes-area { grid-column: span 4; }
+  .draft-field--row-two-time {
+    grid-column: span 2;
+  }
+
+  .draft-list-meta {
+    grid-column: span 4;
+  }
+
+  .draft-list-meta--draft {
+    grid-column: span 4;
+  }
+
+  .draft-field--staff {
+    grid-column: span 3;
+  }
+
+  .draft-notes-area {
+    grid-column: span 4;
+  }
 }
 
-.draft-field--staff > span:last-child {
+.draft-field--staff>span:last-child {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1926,7 +2111,10 @@ function formatSavedTime(value) {
   color: #be4457;
 }
 
-.draft-customer-clear-button svg { width: 1rem; height: 1rem; }
+.draft-customer-clear-button svg {
+  width: 1rem;
+  height: 1rem;
+}
 
 .draft-customer-profile-button svg {
   width: 1rem;
@@ -1977,7 +2165,14 @@ function formatSavedTime(value) {
   gap: .15rem;
   text-align: right;
 }
-.draft-customer-result__name { display: flex; min-width: 0; flex-wrap: wrap; align-items: baseline; gap: .15rem .5rem; }
+
+.draft-customer-result__name {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .15rem .5rem;
+}
 
 .draft-customer-result__identity strong {
   overflow: hidden;
@@ -1995,8 +2190,15 @@ function formatSavedTime(value) {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.draft-customer-result__name small { color: #94a3b8; font-weight: 600; }
-.draft-customer-result__identity .draft-customer-result__debt { color: #be123c; }
+
+.draft-customer-result__name small {
+  color: #94a3b8;
+  font-weight: 600;
+}
+
+.draft-customer-result__identity .draft-customer-result__debt {
+  color: #be123c;
+}
 
 .draft-customer-result__phone {
   flex: 0 0 auto;
@@ -2760,6 +2962,7 @@ function formatSavedTime(value) {
 }
 
 .item-schedule-button {
+  position: relative;
   display: inline-grid;
   width: 2.15rem;
   height: 2.15rem;
@@ -2776,6 +2979,29 @@ function formatSavedTime(value) {
 
 .item-schedule-button:hover:not(:disabled) {
   background: #dbeafe;
+}
+
+.item-schedule-button--custom {
+  border-color: #e6ad63;
+  background: #fff7e7;
+  color: #a45b0a;
+}
+
+.item-schedule-button--custom::after {
+  content: '!';
+  position: absolute;
+  top: -.42rem;
+  left: -.42rem;
+  display: grid;
+  width: 1rem;
+  height: 1rem;
+  place-items: center;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #b45309;
+  color: #fff;
+  font-size: .65rem;
+  font-weight: 900;
 }
 
 .item-schedule-button:disabled {
@@ -2919,7 +3145,7 @@ function formatSavedTime(value) {
   gap: 1.25rem;
 }
 
-.return-event-editor > * {
+.return-event-editor>* {
   min-width: 0;
 }
 
@@ -3313,6 +3539,12 @@ function formatSavedTime(value) {
   gap: .55rem;
 }
 
+.draft-summary-group {
+  display: flex;
+  align-items: stretch;
+  gap: .55rem;
+}
+
 .draft-price-summary {
   display: flex;
   align-items: stretch;
@@ -3324,6 +3556,7 @@ function formatSavedTime(value) {
 
 .draft-estimated-price {
   display: flex;
+  flex: 1 1 11rem;
   min-width: 11rem;
   flex-direction: column;
   align-items: flex-start;
@@ -3333,6 +3566,48 @@ function formatSavedTime(value) {
 
 .draft-estimated-price+.draft-estimated-price {
   border-right: 1px solid #e5dfd3;
+}
+
+.draft-return-date-card {
+  display: flex;
+  min-width: 11rem;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: .25rem;
+  padding: .55rem .85rem;
+  border: 1px solid #ddd5c7;
+  border-radius: .7rem;
+  background: #fff;
+}
+
+.draft-return-date-card span {
+  color: #64748b;
+  font-size: .7rem;
+  font-weight: 800;
+}
+
+.draft-return-date-card strong {
+  color: #334155;
+  font-size: .95rem;
+  font-weight: 900;
+  direction: ltr;
+  unicode-bidi: isolate;
+  white-space: nowrap;
+}
+
+.list-status-pill {
+  display: inline-flex;
+  min-height: 2.4rem;
+  align-items: center;
+  padding: .4rem .8rem;
+  border: 1px solid #d6e8df;
+  border-radius: .7rem;
+  background: #f3faf6;
+  color: #285643;
+  font-size: .78rem;
+  font-weight: 850;
+  white-space: nowrap;
 }
 
 .draft-estimated-price span {
@@ -3371,7 +3646,9 @@ function formatSavedTime(value) {
     grid-column: span 2;
   }
 
-  .draft-list-meta--draft { width: 100%; }
+  .draft-list-meta--draft {
+    width: 100%;
+  }
 
   .draft-field--row-one-date,
   .draft-field--row-one-time,
@@ -3403,6 +3680,10 @@ function formatSavedTime(value) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .draft-summary-group {
+    flex-wrap: wrap;
+  }
+
   .draft-estimated-price {
     min-width: 0;
   }
@@ -3411,4 +3692,21 @@ function formatSavedTime(value) {
     align-items: center;
   }
 }
+
+.return-all-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.return-all-check input {
+  width: 1rem;
+  height: 1rem;
+  accent-color: #087c62;
+  cursor: pointer;
+}
+
 </style>

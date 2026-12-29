@@ -8,7 +8,8 @@ const {
   createAdmin,
   updateAdmin,
   updateAdminStatus,
-  deleteAdmin
+  deleteAdmin,
+  restoreAdmin
 } = require('../controllers/adminController');
 
 const router = express.Router();
@@ -44,5 +45,6 @@ router.put('/:id', [
 ], updateAdmin);
 router.patch('/:id/status', [idValidation, body('is_active').isBoolean()], updateAdminStatus);
 router.delete('/:id', [idValidation], deleteAdmin);
+router.post('/:id/restore', [idValidation], restoreAdmin);
 
 module.exports = router;

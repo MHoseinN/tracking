@@ -135,6 +135,8 @@ test('migrates legacy data and is idempotent', () => {
       db.prepare("SELECT COUNT(*) AS count FROM pragma_table_info('delivery_list_items') WHERE name = 'remaining_expected_return_at'").get().count,
       1
     );
+    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM pragma_table_info('delivery_list_items') WHERE name = 'delivered_at'").get().count, 1);
+    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM sqlite_master WHERE type = 'index' AND name = 'ux_delivery_list_items_active_product'").get().count, 0);
     assert.equal(
       db.prepare('SELECT billing_cutoff_minutes FROM app_settings WHERE id = 1').get()
         .billing_cutoff_minutes,
@@ -269,6 +271,45 @@ test('customer financial status uses outstanding invoices and removes the retire
       status: (code) => { throw new Error(`Unexpected status ${code}`); }
     });
     assert.equal(workflow.summary.net_balance_toman, 500);
+  } finally {
+    db.close();
+    if (previousDatabase) require.cache[databasePath] = previousDatabase; else delete require.cache[databasePath];
+    if (previousController) require.cache[controllerPath] = previousController; else delete require.cache[controllerPath];
+  }
+});
+
+test('customer balances subtract partial allocations to legacy invoices', () => {
+  const db = createLegacyDatabase();
+  const databasePath = require.resolve('../src/db/database');
+  const controllerPath = require.resolve('../src/controllers/customerController');
+  const previousDatabase = require.cache[databasePath];
+  const previousController = require.cache[controllerPath];
+  try {
+    db.prepare('UPDATE invoices SET price = 500, is_settled = 0 WHERE id = 1').run();
+    runMigrations(db);
+    for (const column of ['first_name', 'last_name', 'phone', 'referrer', 'account_status']) {
+      if (!db.prepare("SELECT 1 FROM pragma_table_info('customers') WHERE name = ?").get(column)) {
+        db.exec(`ALTER TABLE customers ADD COLUMN ${column} TEXT`);
+      }
+    }
+    require('../src/services/customerPaymentService').createCustomerPaymentService(db).record(1, {
+      amount_toman: 200, payment_method: 'CASH', paid_at: '2026-08-21T10:00:00+03:30'
+    }, 1);
+    require.cache[databasePath] = { id: databasePath, filename: databasePath, loaded: true, exports: db };
+    delete require.cache[controllerPath];
+    const controller = require(controllerPath);
+    let all;
+    let overview;
+    let workflow;
+    controller.getAllCustomers({}, { json: (value) => { all = value; } });
+    controller.getCustomersOverview({}, { json: (value) => { overview = value; } });
+    controller.getCustomerWorkflow({ params: { id: 1 } }, {
+      json: (value) => { workflow = value; },
+      status: (code) => { throw new Error(`Unexpected status ${code}`); }
+    });
+    assert.equal(all.find((row) => row.id === 1).balance_toman, 300);
+    assert.equal(overview.find((row) => row.id === 1).net_balance_toman, 300);
+    assert.equal(workflow.summary.balance_toman, 300);
   } finally {
     db.close();
     if (previousDatabase) require.cache[databasePath] = previousDatabase; else delete require.cache[databasePath];

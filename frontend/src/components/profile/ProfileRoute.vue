@@ -72,6 +72,27 @@
       <section class="app-panel p-4 sm:p-5" aria-label="عملکرد من">
         <UserPerformancePanel title="عملکرد من" profile-layout :fetch-performance="getProfilePerformance" />
       </section>
+      <section class="ops-panel" aria-label="گزارش پایان شیفت">
+        <header class="ops-hero"><span class="ops-eyebrow">پروفایل / فعالیت من</span><h2 class="ops-title">گزارش پایان شیفت</h2>
+          <p class="ops-description">تحویل‌ها و دریافت‌های خود را برای هر روز مرور کنید.</p></header>
+        <div class="ops-toolbar">
+          <label class="app-filter-field"><span class="app-filter-label">تاریخ</span>
+            <JalaliDatePicker v-model="shiftDay" input-class="app-filter-control" /></label>
+        </div>
+        <div class="ops-content"><div class="ops-metrics"><div class="ops-metric"><span class="ops-metric__label">تحویل‌ها</span><strong class="ops-metric__value">{{ shiftRows.filter((row) => row.action === 'DELIVERY').length.toLocaleString('fa-IR') }}</strong></div>
+          <div class="ops-metric ops-metric--blue"><span class="ops-metric__label">دریافت‌ها</span><strong class="ops-metric__value">{{ shiftRows.filter((row) => row.action !== 'DELIVERY').length.toLocaleString('fa-IR') }}</strong></div></div>
+        <p v-if="shiftError" class="mt-3 text-rose-700" role="alert">{{ shiftError }}</p>
+        <p v-else-if="!shiftRows.length" class="ops-empty">عملیاتی برای این روز ثبت نشده است.</p>
+        <div v-else class="ops-section ops-table-wrap"><table class="ops-table">
+          <thead><tr class="border-b text-right"><th class="p-2">زمان</th><th class="p-2">عملیات</th><th class="p-2">مشتری</th><th class="p-2">لیست</th></tr></thead>
+          <tbody><tr v-for="(row, index) in shiftRows" :key="index" class="border-b">
+            <td class="p-2">{{ formatShiftTime(row.occurred_at) }}</td>
+            <td class="p-2">{{ row.action === 'DELIVERY' ? 'تحویل' : 'دریافت' }}</td>
+            <td class="p-2">{{ row.customer_name }}</td>
+            <td class="p-2"><router-link class="text-emerald-700 underline" :to="`/lists/${row.list_id}`">{{ row.list_number || row.list_id }}</router-link></td>
+          </tr></tbody>
+        </table></div></div>
+      </section>
     </template>
   </div>
 
@@ -81,7 +102,7 @@
 
 <script setup>
 import AppRouteHeader from '../ui/AppRouteHeader.vue';
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useToast } from 'vue-toastification';
 import AppContentState from '../AppContentState.vue';
 import AppButton from '../ui/AppButton.vue';
@@ -89,9 +110,32 @@ import AppFormField from '../ui/AppFormField.vue';
 import AppPageHeader from '../ui/AppPageHeader.vue';
 import ChangePasswordModal from './ChangePasswordModal.vue';
 import UserPerformancePanel from './UserPerformancePanel.vue';
+import JalaliDatePicker from '../JalaliDatePicker.vue';
+import { getCurrentPersianDate } from '../../utils/dateConverter';
+import { getShiftDetails } from '../../modules/auth/api/auth.service';
 import { changePassword, getProfile, getProfilePerformance } from '../../modules/auth/api/auth.service';
 import { useAuthStore } from '../../stores/authStore';
 import { getApiErrorMessage } from '../../utils/apiError';
+
+const shiftToday = getCurrentPersianDate();
+const shiftDay = ref(`${shiftToday.year}/${String(shiftToday.month).padStart(2, '0')}/${String(shiftToday.day).padStart(2, '0')}`);
+const shiftRows = ref([]);
+const shiftLoading = ref(false);
+const shiftError = ref('');
+let shiftRequestId = 0;
+async function loadShift() {
+  if (!/^\d{4}\/\d{2}\/\d{2}$/.test(shiftDay.value)) return;
+  const currentRequest = ++shiftRequestId;
+  shiftLoading.value = true;
+  shiftError.value = '';
+  try { const data = (await getShiftDetails(shiftDay.value)).data.rows || []; if (currentRequest === shiftRequestId) shiftRows.value = data; }
+  catch (error) { if (currentRequest === shiftRequestId) shiftError.value = getApiErrorMessage(error, 'دریافت گزارش شیفت انجام نشد'); }
+  finally { if (currentRequest === shiftRequestId) shiftLoading.value = false; }
+}
+watch(shiftDay, loadShift);
+function formatShiftTime(value) {
+  return new Intl.DateTimeFormat('fa-IR', { timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit' }).format(new Date(value));
+}
 
 const authStore = useAuthStore();
 const toast = useToast();
@@ -146,6 +190,7 @@ async function savePassword(payload) {
   } finally { passwordSaving.value = false; }
 }
 onMounted(loadProfile);
+onMounted(loadShift);
 </script>
 
 <style scoped>

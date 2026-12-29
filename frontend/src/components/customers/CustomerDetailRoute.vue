@@ -18,6 +18,7 @@
       :phone-duplicate-error="phoneDuplicateError" :changed="customerFormChanged" :saving="customerFormSaving"
       @toggle="isCustomerInfoOpen = !isCustomerInfoOpen" @update-field="updateProfileField"
       @update:notes="customerNotesDraft = $event" @save="saveCustomerForm" />
+    <CustomerPaymentsPanel v-if="view === 'stats'" :customer-id="customerId" @updated="loadWorkflow" />
 
     <AppTablePanel v-if="view === 'account'">
       <template #filters>
@@ -155,6 +156,7 @@
 </template>
 
 <script setup>
+import CustomerPaymentsPanel from './CustomerPaymentsPanel.vue';
 import AppRouteHeader from '../ui/AppRouteHeader.vue';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';

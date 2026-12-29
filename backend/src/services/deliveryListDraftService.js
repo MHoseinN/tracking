@@ -113,6 +113,7 @@ function recalculateReturnedDays(db, listId, deliveredAt, nightBefore, actorUser
   const rows = db.prepare(`
     SELECT return_event_items.id, return_event_items.system_calculated_days,
            return_event_items.final_charged_days, return_event_items.day_override_reason,
+           delivery_list_items.delivered_at AS item_delivered_at,
            return_events.returned_at, invoice_lines.id AS invoice_line_id,
            invoice_lines.invoice_id, invoice_lines.quantity,
            invoice_lines.billing_from_at,
@@ -143,7 +144,8 @@ function recalculateReturnedDays(db, listId, deliveredAt, nightBefore, actorUser
     SET billing_from_at = ?, charged_days = ?, line_total_toman = ?,
         updated_at = CURRENT_TIMESTAMP WHERE id = ?`);
   rows.forEach((row) => {
-    const systemDays = calculateChargedDays({ deliveredAt, returnedAt: row.returned_at, cutoffMinutes, nightBefore });
+    const effectiveDeliveredAt = row.item_delivered_at || deliveredAt;
+    const systemDays = calculateChargedDays({ deliveredAt: effectiveDeliveredAt, returnedAt: row.returned_at, cutoffMinutes, nightBefore });
     const finalDays = row.day_override_reason ? Number(row.final_charged_days) : systemDays;
     if (systemDays !== Number(row.system_calculated_days) || finalDays !== Number(row.final_charged_days)) {
       updateReturn.run(systemDays, finalDays, row.id);
@@ -152,13 +154,13 @@ function recalculateReturnedDays(db, listId, deliveredAt, nightBefore, actorUser
     if (row.invoice_line_id) {
       const invoiceDays = Number(row.invoice_charged_days) === Number(row.final_charged_days)
         ? finalDays : Number(row.invoice_charged_days);
-      if (invoiceDays !== Number(row.invoice_charged_days) || deliveredAt !== row.billing_from_at) {
+      if (invoiceDays !== Number(row.invoice_charged_days) || effectiveDeliveredAt !== row.billing_from_at) {
         if (row.invoice_settlement_status === 'PAID'
           || (Number(row.invoice_final_amount_toman) > 0
             && Number(row.directly_paid_toman) >= Number(row.invoice_final_amount_toman))) {
           throw new DeliveryListDraftError('ابتدا باید تسویه فاکتور باطل شود؛ فاکتور تسویه‌شده قابل تغییر نیست', 409);
         }
-        updateLine.run(deliveredAt, invoiceDays,
+        updateLine.run(effectiveDeliveredAt, invoiceDays,
           Number(row.quantity) * invoiceDays * Number(row.unit_price_toman), row.invoice_line_id);
         changedInvoiceIds.add(Number(row.invoice_id));
       }
@@ -287,10 +289,15 @@ function createDeliveryListDraftService(db) {
       SELECT delivery_list_items.id, delivery_list_items.delivery_list_id,
              delivery_list_items.product_id, delivery_list_items.product_name_snapshot,
              delivery_list_items.daily_price_toman, delivery_list_items.delivered_quantity,
+             delivery_list_items.delivered_at,
              delivery_list_items.remaining_expected_return_at,
              delivery_list_items.notes, delivery_list_items.created_at, delivery_list_items.updated_at,
              COALESCE(SUM(return_event_items.healthy_quantity), 0) AS healthy_returned_quantity,
              COALESCE(SUM(return_event_items.damaged_quantity), 0) AS damaged_quantity,
+             COALESCE(SUM((return_event_items.healthy_quantity + return_event_items.damaged_quantity)
+               * return_event_items.final_charged_days), 0) AS billed_item_days,
+             MIN(return_event_items.final_charged_days) AS minimum_charged_days,
+             MAX(return_event_items.final_charged_days) AS maximum_charged_days,
              delivery_list_items.delivered_quantity - COALESCE(SUM(
                return_event_items.healthy_quantity + return_event_items.damaged_quantity
              ), 0) AS remaining_quantity,
@@ -528,6 +535,9 @@ function createDeliveryListDraftService(db) {
                    AND return_event_items.deleted_at IS NULL), 0))
                FROM delivery_list_items WHERE delivery_list_items.delivery_list_id = delivery_lists.id
                  AND delivery_list_items.deleted_at IS NULL), 0) AS remaining_quantity
+             ,COALESCE((SELECT SUM(delivery_list_items.delivered_quantity)
+               FROM delivery_list_items WHERE delivery_list_items.delivery_list_id = delivery_lists.id
+                 AND delivery_list_items.deleted_at IS NULL), 0) AS delivered_quantity
              ,(SELECT MAX(return_events.returned_at)
                 FROM return_events
                WHERE return_events.delivery_list_id = delivery_lists.id
@@ -596,7 +606,6 @@ function createDeliveryListDraftService(db) {
     if (!Array.isArray(items)) {
       throw new DeliveryListDraftError('اقلام پیش‌نویس نامعتبر هستند');
     }
-    const productIds = new Set();
     const itemIds = new Set();
     return items.map((item) => {
       const itemId = nullableId(item.id);
@@ -607,10 +616,6 @@ function createDeliveryListDraftService(db) {
       const productId = nullableId(item.product_id);
       const customName = nullableText(toPersianDigits(item.product_name_snapshot));
       if (!productId && !customName) throw new DeliveryListDraftError('نام محصول برای هر ردیف الزامی است');
-      if (productId && productIds.has(productId)) {
-        throw new DeliveryListDraftError('هر محصول فقط یک بار می‌تواند در لیست باشد');
-      }
-      if (productId) productIds.add(productId);
 
       const product = productId ? db.prepare(`
         SELECT id, name, daily_price_toman
@@ -635,6 +640,8 @@ function createDeliveryListDraftService(db) {
         productName: product?.name || customName,
         dailyPrice,
         quantity,
+        deliveredAt: nullableText(item.delivered_at),
+        deliveredAtProvided: Object.hasOwn(item, 'delivered_at'),
         remainingExpectedReturnAt: nullableText(item.remaining_expected_return_at),
         notes: nullableText(item.notes)
       };
@@ -657,8 +664,8 @@ function createDeliveryListDraftService(db) {
     if (draft.status !== 'DRAFT' && !customer.customerId) {
       throw new DeliveryListDraftError('لیست ثبت‌شده باید مشتری معتبر داشته باشد');
     }
-    const items = normalizeItems(payload.items || []);
     const deliveredAt = nullableText(payload.delivered_at);
+    const items = normalizeItems(payload.items || []);
     const expectedReturnAt = nullableText(payload.expected_return_at);
     const nightBefore = payload.night_before ? 1 : 0;
     const notes = nullableText(payload.notes);
@@ -670,11 +677,40 @@ function createDeliveryListDraftService(db) {
     }
     const previousItems = db.prepare(`
       SELECT id, product_id, product_name_snapshot, daily_price_toman,
-             delivered_quantity, remaining_expected_return_at, notes
+             delivered_quantity, delivered_at, remaining_expected_return_at, notes
       FROM delivery_list_items
       WHERE delivery_list_id = ? AND deleted_at IS NULL
       ORDER BY id
     `).all(id);
+    const incomingProductCounts = new Map();
+    for (const item of items) {
+      if (item.productId) incomingProductCounts.set(item.productId, (incomingProductCounts.get(item.productId) || 0) + 1);
+    }
+    for (const item of items) {
+      if (!item.itemId && item.productId && incomingProductCounts.get(item.productId) === 1) {
+        const matches = previousItems.filter((row) => Number(row.product_id) === item.productId);
+        if (matches.length === 1) item.itemId = Number(matches[0].id);
+      }
+      const previous = item.itemId ? previousItems.find((row) => Number(row.id) === item.itemId) : null;
+      if (item.deliveredAt === null && !item.deliveredAtProvided && previous?.delivered_at) {
+        item.deliveredAt = previous.delivered_at;
+      }
+      if (item.deliveredAt && !Number.isFinite(Date.parse(item.deliveredAt))) {
+        throw new DeliveryListDraftError('تاریخ تحویل محصول نامعتبر است');
+      }
+      const effective = item.deliveredAt || (!item.deliveredAtProvided && previous?.delivered_at) || deliveredAt;
+      if (draft.status !== 'DRAFT' && effective && deliveredAt && Date.parse(effective) < Date.parse(deliveredAt)) {
+        throw new DeliveryListDraftError('تاریخ تحویل محصول نمی‌تواند قبل از تحویل لیست باشد');
+      }
+      if (previous && effective) {
+        const firstReturn = db.prepare(`SELECT MIN(re.returned_at) AS returned_at
+          FROM return_event_items rei JOIN return_events re ON re.id = rei.return_event_id
+          WHERE rei.delivery_list_item_id = ? AND rei.deleted_at IS NULL AND re.deleted_at IS NULL`).get(previous.id);
+        if (firstReturn?.returned_at && Date.parse(effective) > Date.parse(firstReturn.returned_at)) {
+          throw new DeliveryListDraftError('تاریخ تحویل محصول نمی‌تواند بعد از برگشت ثبت‌شدهٔ آن باشد');
+        }
+      }
+    }
     const previousDailyTotal = previousItems.reduce((sum, item) => (
       sum + Number(item.daily_price_toman) * Number(item.delivered_quantity)
     ), 0);
@@ -690,16 +726,11 @@ function createDeliveryListDraftService(db) {
     if (String(draft.expected_return_at || '') !== String(expectedReturnAt || '')) changedFields.push('EXPECTED_RETURN_AT');
     if (Boolean(draft.night_before) !== Boolean(nightBefore)) changedFields.push('NIGHT_BEFORE');
     if (String(draft.notes || '') !== String(notes || '')) changedFields.push('NOTES');
-    const previousByProductId = new Map(previousItems.filter((item) => item.product_id)
-      .map((item) => [Number(item.product_id), item]));
-    const nextByProductId = new Map(items.filter((item) => item.productId)
-      .map((item) => [Number(item.productId), item]));
     const nextById = new Map(items.filter((item) => item.itemId)
       .map((item) => [Number(item.itemId), item]));
     const itemChanges = [];
     previousItems.forEach((previous) => {
-      const productId = Number(previous.product_id);
-      const next = nextById.get(Number(previous.id)) || (productId ? nextByProductId.get(productId) : null);
+      const next = nextById.get(Number(previous.id));
       const productName = previous.product_name_snapshot || next?.productName || 'محصول';
       if (!next) return itemChanges.push({ type: 'REMOVED', product_name: productName,
         quantity_before: previous.delivered_quantity, daily_price_before: previous.daily_price_toman });
@@ -718,13 +749,16 @@ function createDeliveryListDraftService(db) {
         type: 'REMAINING_RETURN_AT', product_name: productName,
         before: previous.remaining_expected_return_at, after: next.remainingExpectedReturnAt
       });
+      if (String(previous.delivered_at || '') !== String(next.deliveredAt || '')) itemChanges.push({
+        type: 'ITEM_DELIVERED_AT', product_name: productName,
+        before: previous.delivered_at || draft.delivered_at, after: next.deliveredAt || deliveredAt
+      });
       if (String(previous.notes || '') !== String(next.notes || '')) itemChanges.push({
         type: 'NOTES', product_name: productName, before: previous.notes, after: next.notes
       });
     });
     items.forEach((item) => {
-      if (!(item.itemId && previousItems.some((previous) => Number(previous.id) === Number(item.itemId)))
-        && !(item.productId && previousByProductId.has(Number(item.productId)))) itemChanges.push({
+      if (!(item.itemId && previousItems.some((previous) => Number(previous.id) === Number(item.itemId)))) itemChanges.push({
         type: 'ADDED', product_name: item.productName,
         quantity_after: item.quantity, daily_price_after: item.dailyPrice
       });
@@ -736,6 +770,7 @@ function createDeliveryListDraftService(db) {
       changedFields.push('TOTAL_PRICE');
     }
 
+    const itemDeliveryDateChanged = itemChanges.some((change) => change.type === 'ITEM_DELIVERED_AT');
     const save = db.transaction(() => {
       const update = db.prepare(`
         UPDATE delivery_lists
@@ -769,30 +804,23 @@ function createDeliveryListDraftService(db) {
         WHERE delivery_list_id = ? AND deleted_at IS NULL
       `).all(id);
       const existingIds = new Set(existingItems.map((item) => Number(item.id)));
-      const existingIdByProductId = new Map(existingItems.filter((item) => item.product_id).map((item) => [
-        Number(item.product_id),
-        Number(item.id)
-      ]));
       const retainedIds = new Set();
       const updateItem = db.prepare(`
         UPDATE delivery_list_items
         SET product_id = ?, product_name_snapshot = ?, daily_price_toman = ?,
-            delivered_quantity = ?, remaining_expected_return_at = ?, notes = ?, deleted_at = NULL,
+            delivered_quantity = ?, delivered_at = ?, remaining_expected_return_at = ?, notes = ?, deleted_at = NULL,
             updated_at = CURRENT_TIMESTAMP
         WHERE id = ? AND delivery_list_id = ?
       `);
       const insertItem = db.prepare(`
         INSERT INTO delivery_list_items (
           delivery_list_id, product_id, product_name_snapshot,
-          daily_price_toman, delivered_quantity, remaining_expected_return_at,
+          daily_price_toman, delivered_quantity, delivered_at, remaining_expected_return_at,
           notes, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
       `);
       items.forEach((item) => {
-        // A newly-added row may be autosaved again before the client has received
-        // its database id. Reuse the active row with the same product instead of
-        // trying to insert it twice and violating the active-product unique index.
-        const existingItemId = item.itemId || (item.productId ? existingIdByProductId.get(item.productId) : null);
+        const existingItemId = item.itemId;
         if (existingItemId) {
           if (!existingIds.has(existingItemId)) {
             throw new DeliveryListDraftError('یکی از اقلام این لیست معتبر نیست', 409);
@@ -807,13 +835,13 @@ function createDeliveryListDraftService(db) {
           }
           updateItem.run(
             item.productId, item.productName, item.dailyPrice,
-            item.quantity, item.remainingExpectedReturnAt, item.notes, existingItemId, id
+            item.quantity, item.deliveredAt, item.remainingExpectedReturnAt, item.notes, existingItemId, id
           );
           retainedIds.add(existingItemId);
         } else {
           const result = insertItem.run(
             id, item.productId, item.productName,
-            item.dailyPrice, item.quantity, item.remainingExpectedReturnAt, item.notes
+            item.dailyPrice, item.quantity, item.deliveredAt, item.remainingExpectedReturnAt, item.notes
           );
           retainedIds.add(Number(result.lastInsertRowid));
         }
@@ -875,7 +903,8 @@ function createDeliveryListDraftService(db) {
 
       if (draft.status !== 'DRAFT'
         && (Boolean(draft.night_before) !== Boolean(nightBefore)
-          || String(draft.delivered_at || '') !== String(deliveredAt || ''))) {
+          || String(draft.delivered_at || '') !== String(deliveredAt || '')
+          || itemDeliveryDateChanged)) {
         recalculateReturnedDays(db, id, deliveredAt, Boolean(nightBefore), actorUserId);
       }
 
@@ -1124,12 +1153,6 @@ function createDeliveryListDraftService(db) {
     }
     const returnedAt = nullableText(payload.returned_at);
     if (!returnedAt) throw new DeliveryListDraftError('تاریخ و ساعت برگشت الزامی است');
-    const systemDays = calculateChargedDays({
-      deliveredAt: list.delivered_at,
-      returnedAt,
-      cutoffMinutes: list.billing_cutoff_minutes_snapshot,
-      nightBefore: Boolean(list.night_before)
-    });
     if (!Array.isArray(payload.items) || !payload.items.length) {
       throw new DeliveryListDraftError('حداقل یک قلم برگشتی را مشخص کنید');
     }
@@ -1143,6 +1166,7 @@ function createDeliveryListDraftService(db) {
       seenItemIds.add(itemId);
       const listItem = db.prepare(`
         SELECT delivery_list_items.id, delivery_list_items.delivered_quantity,
+               delivery_list_items.delivered_at,
                delivery_list_items.product_name_snapshot,
                delivery_list_items.delivered_quantity - COALESCE(SUM(
                  return_event_items.healthy_quantity + return_event_items.damaged_quantity
@@ -1156,6 +1180,17 @@ function createDeliveryListDraftService(db) {
         GROUP BY delivery_list_items.id
       `).get(itemId, id);
       if (!listItem) throw new DeliveryListDraftError('یکی از اقلام متعلق به این لیست نیست', 404);
+      if (!Number.isFinite(Date.parse(returnedAt))
+        || Date.parse(returnedAt) < Date.parse(listItem.delivered_at || list.delivered_at)) {
+        throw new DeliveryListDraftError('زمان برگشت نمی‌تواند قبل از تحویل همان محصول باشد');
+      }
+
+      const systemDays = calculateChargedDays({
+        deliveredAt: listItem.delivered_at || list.delivered_at,
+        returnedAt,
+        cutoffMinutes: list.billing_cutoff_minutes_snapshot,
+        nightBefore: Boolean(list.night_before)
+      });
 
       const healthy = Number(item.healthy_quantity) || 0;
       const damaged = Number(item.damaged_quantity) || 0;
@@ -1191,6 +1226,7 @@ function createDeliveryListDraftService(db) {
         healthy,
         damaged,
         finalDays,
+        systemDays,
         overrideReason,
         damageNotes,
         remainingExpectedReturnAt: remainingAfterReturn > 0 ? remainingExpectedReturnAt : null
@@ -1218,7 +1254,7 @@ function createDeliveryListDraftService(db) {
           item.itemId,
           item.healthy,
           item.damaged,
-          systemDays,
+          item.systemDays,
           item.finalDays,
           item.overrideReason,
           item.damageNotes
@@ -1279,7 +1315,7 @@ function createDeliveryListDraftService(db) {
               ON delivery_list_items.id = return_event_items.delivery_list_item_id
             WHERE return_event_items.return_event_id = ? AND return_event_items.deleted_at IS NULL
             ORDER BY return_event_items.id`).all(eventResult.lastInsertRowid) }),
-        JSON.stringify({ return_event_id: Number(eventResult.lastInsertRowid), system_calculated_days: systemDays })
+        JSON.stringify({ return_event_id: Number(eventResult.lastInsertRowid) })
       );
     });
 
@@ -1298,7 +1334,7 @@ function createDeliveryListDraftService(db) {
 
     const existingItems = db.prepare(`
       SELECT return_event_items.id, return_event_items.delivery_list_item_id,
-             delivery_list_items.product_name_snapshot,
+             delivery_list_items.product_name_snapshot, delivery_list_items.delivered_at,
              return_event_items.healthy_quantity, return_event_items.damaged_quantity,
              return_event_items.final_charged_days, return_event_items.day_override_reason,
              return_event_items.damage_notes,
@@ -1319,12 +1355,6 @@ function createDeliveryListDraftService(db) {
     if (isInvoiced && returnedAt !== event.returned_at) {
       throw new DeliveryListDraftError('تاریخ برگشت فاکتورشده قابل تغییر نیست؛ وضعیت سلامت و شرح خسارت را می‌توانید اصلاح کنید', 409);
     }
-    const systemDays = calculateChargedDays({
-      deliveredAt: list.delivered_at,
-      returnedAt,
-      cutoffMinutes: list.billing_cutoff_minutes_snapshot,
-      nightBefore: Boolean(list.night_before)
-    });
     if (!Array.isArray(payload.items) || payload.items.length !== existingItems.length) {
       throw new DeliveryListDraftError('تمام اقلام این سابقه برگشت باید ارسال شوند');
     }
@@ -1336,6 +1366,16 @@ function createDeliveryListDraftService(db) {
       const existing = existingById.get(itemId);
       if (!existing || seen.has(itemId)) throw new DeliveryListDraftError('قلم برگشتی نامعتبر یا تکراری است');
       seen.add(itemId);
+      if (!Number.isFinite(Date.parse(returnedAt))
+        || Date.parse(returnedAt) < Date.parse(existing.delivered_at || list.delivered_at)) {
+        throw new DeliveryListDraftError('زمان برگشت نمی‌تواند قبل از تحویل همان محصول باشد');
+      }
+      const systemDays = calculateChargedDays({
+        deliveredAt: existing.delivered_at || list.delivered_at,
+        returnedAt,
+        cutoffMinutes: list.billing_cutoff_minutes_snapshot,
+        nightBefore: Boolean(list.night_before)
+      });
       const healthy = Number(item.healthy_quantity) || 0;
       const damaged = Number(item.damaged_quantity) || 0;
       if (![healthy, damaged].every((value) => Number.isInteger(value) && value >= 0)) {
@@ -1347,7 +1387,7 @@ function createDeliveryListDraftService(db) {
       }
       const damageNotes = nullableText(item.damage_notes);
       if (damaged > 0 && !damageNotes) throw new DeliveryListDraftError('برای کالای خسارتی شرح خسارت الزامی است');
-      return { existing, healthy, damaged, damageNotes };
+      return { existing, healthy, damaged, damageNotes, systemDays };
     });
 
     db.transaction(() => {
@@ -1372,7 +1412,7 @@ function createDeliveryListDraftService(db) {
             updated_at = CURRENT_TIMESTAMP
         WHERE id = ? AND return_event_id = ? AND deleted_at IS NULL
       `);
-      normalizedItems.forEach(({ existing, healthy, damaged, damageNotes }) => {
+      normalizedItems.forEach(({ existing, healthy, damaged, damageNotes, systemDays }) => {
         const finalDays = existing.day_override_reason ? Number(existing.final_charged_days) : systemDays;
         updateItem.run(healthy, damaged, systemDays, finalDays, damageNotes, damaged, damaged, existing.id, event.id);
         require('./damagedAssetSyncService').syncDamagedReturnItem(db, existing.id);
@@ -1427,6 +1467,21 @@ function createDeliveryListDraftService(db) {
     return getList(id);
   }
 
+  function saveChanges(id, payload = {}, actorUserId = null) {
+    return db.transaction(() => {
+      const currentVersion = Number(getListRow(id).version);
+      if (!Number.isInteger(Number(payload.version)) || Number(payload.version) !== currentVersion
+        || (payload.draft && Number(payload.draft.version) !== currentVersion)) {
+        throw new DeliveryListDraftError('این لیست در جای دیگری تغییر کرده است؛ صفحه را دوباره بارگذاری کنید', 409);
+      }
+      if (payload.draft) saveDraft(id, payload.draft, actorUserId);
+      for (const edit of payload.return_edits || []) {
+        updateReturnEvent(id, edit.id, edit.payload, actorUserId);
+      }
+      return getList(id);
+    })();
+  }
+
   return {
     listDrafts,
     listDeliveryLists,
@@ -1434,6 +1489,7 @@ function createDeliveryListDraftService(db) {
     getDraft,
     createDraft,
     saveDraft,
+    saveChanges,
     deleteDraft,
     archiveList,
     finalizeDraft,

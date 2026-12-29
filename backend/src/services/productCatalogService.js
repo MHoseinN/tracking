@@ -204,6 +204,16 @@ function createProductCatalogService(db) {
     return { id: Number(id) };
   }
 
+  function restoreCategory(id, wasActive = true) {
+    const category = db.prepare('SELECT * FROM product_categories WHERE id = ? AND deleted_at IS NOT NULL').get(id);
+    if (!category) throw new ProductCatalogError('Deleted category not found', 404);
+    if (category.parent_id) getCategory(category.parent_id);
+    ensureUniqueCategoryName(category.name, category.parent_id, Number(id));
+    db.prepare(`UPDATE product_categories SET deleted_at = NULL, is_active = ?, updated_at = CURRENT_TIMESTAMP
+      WHERE id = ? AND deleted_at IS NOT NULL`).run(Number(Boolean(wasActive)), id);
+    return serializeCategory(getCategory(id));
+  }
+
   const insertProduct = db.transaction((payload, changedByUserId) => {
     const categoryId = normalizeNullableId(payload.category_id);
     if (categoryId) getCategory(categoryId);
@@ -301,6 +311,15 @@ function createProductCatalogService(db) {
       WHERE id = ?
     `).run(id);
     return { id: Number(id) };
+  }
+
+  function restoreProduct(id, wasActive = true) {
+    const product = db.prepare('SELECT * FROM products WHERE id = ? AND deleted_at IS NOT NULL').get(id);
+    if (!product) throw new ProductCatalogError('Deleted product not found', 404);
+    if (product.category_id) getCategory(product.category_id);
+    db.prepare(`UPDATE products SET deleted_at = NULL, is_active = ?, updated_at = CURRENT_TIMESTAMP
+      WHERE id = ? AND deleted_at IS NOT NULL`).run(Number(Boolean(wasActive)), id);
+    return serializeProduct(getProduct(id));
   }
 
   function getPriceHistory(productId) {
@@ -447,10 +466,12 @@ function createProductCatalogService(db) {
     createCategory,
     updateCategory,
     deleteCategory,
+    restoreCategory,
     createProduct,
     updateProduct,
     updateProducts,
     deleteProduct,
+    restoreProduct,
     getPriceHistory,
     listPriceVersions,
     getPriceVersion,

@@ -180,13 +180,26 @@ function createAdminService(db) {
     return { id: Number(id) };
   }
 
+  function restoreAdmin(id, originalUsername, wasActive) {
+    const user = db.prepare("SELECT id FROM users WHERE id = ? AND role = 'ADMIN' AND deleted_at IS NOT NULL").get(id);
+    if (!user) throw new AdminServiceError('Deleted admin not found', 404);
+    if (!originalUsername) throw new AdminServiceError('Original username is missing', 409);
+    const duplicate = db.prepare('SELECT id FROM users WHERE username = ? AND id <> ?').get(originalUsername, id);
+    if (duplicate) throw new AdminServiceError('Username already exists', 409);
+    db.prepare(`UPDATE users SET username = ?, is_active = ?, deleted_at = NULL,
+      updated_at = CURRENT_TIMESTAMP WHERE id = ? AND role = 'ADMIN' AND deleted_at IS NOT NULL`)
+      .run(originalUsername, Number(Boolean(wasActive)), id);
+    return serializeInternalUser(db.prepare(`${selectPublicColumns} WHERE id = ?`).get(id));
+  }
+
   return {
     listInternalUsers,
     getUserPerformance,
     createAdmin,
     updateAdmin,
     setAdminStatus,
-    deleteAdmin
+    deleteAdmin,
+    restoreAdmin
   };
 }
 

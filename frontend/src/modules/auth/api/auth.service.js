@@ -16,6 +16,10 @@ export function getProfilePerformance(params = {}) {
   return api.get('/auth/profile/performance', { params });
 }
 
+export function getShiftDetails(day) {
+  return api.get('/auth/profile/shift', { params: { day } });
+}
+
 export function updateProfile(payload) {
   return api.patch('/auth/profile', payload);
 }

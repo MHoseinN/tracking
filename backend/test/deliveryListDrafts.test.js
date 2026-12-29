@@ -111,6 +111,7 @@ function createDatabase() {
       status TEXT NOT NULL DEFAULT 'ISSUED',
       settlement_status TEXT NOT NULL DEFAULT 'UNPAID',
       send_status TEXT NOT NULL DEFAULT 'NOT_SENT',
+      is_settled INTEGER NOT NULL DEFAULT 0,
       subtotal_toman INTEGER NOT NULL DEFAULT 0,
       extra_charges_toman INTEGER NOT NULL DEFAULT 0,
       discount_percent_basis_points INTEGER NOT NULL DEFAULT 0,
@@ -258,6 +259,7 @@ function createDatabase() {
   require('../src/db/migrations/015-eitaa-dispatch-error').up(db);
   require('../src/db/migrations/016-delivery-recipient').up(db);
   require('../src/db/migrations/020-separate-eitaa-issuance').up(db);
+  require('../src/db/migrations/026-item-delivered-at').up(db);
   return db;
 }
 
@@ -302,6 +304,57 @@ test('creates multiple drafts and autosaves customer, dates and items', () => {
   } finally {
     db.close();
   }
+});
+
+test('a later-added item keeps its own delivery date and charged days', () => {
+  const db = createDatabase();
+  try {
+    const service = createDeliveryListDraftService(db);
+    const draft = service.createDraft(1);
+    const saved = service.saveDraft(draft.id, {
+      version: draft.version, customer_id: 1,
+      delivered_at: '2026-08-01T10:00:00+03:30',
+      expected_return_at: '2026-08-05T10:00:00+03:30',
+      items: [{ product_id: 1, daily_price_toman: 50000, delivered_quantity: 1 }]
+    }, 1);
+    const finalized = service.finalizeDraft(draft.id, saved.version, 1);
+    const edited = service.saveDraft(draft.id, {
+      version: finalized.version, customer_id: 1,
+      delivered_at: '2026-08-01T10:00:00+03:30',
+      expected_return_at: '2026-08-05T10:00:00+03:30',
+      items: [
+        { id: finalized.items[0].id, product_id: 1, daily_price_toman: 50000, delivered_quantity: 1 },
+        { product_id: 1, daily_price_toman: 50000, delivered_quantity: 1,
+          delivered_at: '2026-08-03T10:00:00+03:30' },
+        { product_id: 1, daily_price_toman: 50000, delivered_quantity: 1 }
+      ]
+    }, 1);
+    assert.throws(() => service.recordReturn(draft.id, {
+      returned_at: '2026-08-02T10:00:00+03:30',
+      items: [{ delivery_list_item_id: edited.items[1].id, healthy_quantity: 1 }]
+    }, 1), /قبل از تحویل/);
+    const returned = service.recordReturn(draft.id, {
+      returned_at: '2026-08-05T10:00:00+03:30',
+      items: edited.items.map((item) => ({ delivery_list_item_id: item.id, healthy_quantity: 1 }))
+    }, 1);
+    const [first, second, third] = returned.items;
+    assert.equal(second.delivered_at, '2026-08-03T10:00:00+03:30');
+    assert.equal(third.delivered_at, null);
+    assert.ok(first.billed_item_days > second.billed_item_days);
+    assert.equal(first.billed_item_days, third.billed_item_days);
+    assert.equal(first.billed_item_days, first.maximum_charged_days);
+    assert.equal(second.billed_item_days, second.maximum_charged_days);
+    const invoices = createDeliveryInvoiceService(db);
+    const preview = invoices.getPreview(draft.id);
+    assert.equal(preview.lines.length, 3);
+    const issued = invoices.issueInvoice(draft.id, { lines: preview.lines }, 1);
+    const rentalLines = db.prepare(`SELECT delivery_list_item_id, billing_from_at, charged_days
+      FROM invoice_lines WHERE invoice_id = ? AND line_type = 'RENTAL' ORDER BY delivery_list_item_id`)
+      .all(issued.id);
+    assert.equal(rentalLines.length, 3);
+    assert.equal(rentalLines[1].billing_from_at, '2026-08-03T10:00:00+03:30');
+    assert.equal(rentalLines[2].billing_from_at, '2026-08-01T10:00:00+03:30');
+  } finally { db.close(); }
 });
 
 test('reuses an active item when a repeated autosave omits its generated id', () => {
@@ -413,7 +466,7 @@ test('archives a finalized list while preserving its invoices and audit history'
   }
 });
 
-test('rejects stale autosaves and duplicate products', () => {
+test('rejects stale autosaves and permits separate rows for the same product', () => {
   const db = createDatabase();
   try {
     const service = createDeliveryListDraftService(db);
@@ -425,16 +478,15 @@ test('rejects stale autosaves and duplicate products', () => {
       (error) => error instanceof DeliveryListDraftError && error.statusCode === 409
     );
 
-    assert.throws(
-      () => service.saveDraft(draft.id, {
+    const repeated = service.saveDraft(draft.id, {
         version: 2,
         items: [
           { product_id: 1, daily_price_toman: 1, delivered_quantity: 1 },
           { product_id: 1, daily_price_toman: 1, delivered_quantity: 2 }
         ]
-      }),
-      /هر محصول فقط یک بار/
-    );
+      });
+    assert.equal(repeated.items.length, 2);
+    assert.notEqual(repeated.items[0].id, repeated.items[1].id);
   } finally {
     db.close();
   }
@@ -550,7 +602,8 @@ test('edits a finalized list without recreating its proforma', () => {
           daily_price_toman: 1600000,
           delivered_quantity: 3
         },
-        { product_id: 2, daily_price_toman: 800000, delivered_quantity: 1 }
+        { product_id: 2, daily_price_toman: 800000, delivered_quantity: 1,
+          delivered_at: '2026-08-25T10:00:00+03:30' }
       ]
     }, 1);
 
@@ -561,6 +614,7 @@ test('edits a finalized list without recreating its proforma', () => {
     assert.equal(edited.items.length, 2);
     assert.equal(edited.items[0].daily_price_toman, 1600000);
     assert.equal(edited.items[0].delivered_quantity, 3);
+    assert.equal(edited.items[1].delivered_at, '2026-08-25T10:00:00+03:30');
     assert.equal(edited.proforma.id, originalProformaId);
     assert.ok(edited.change_history[0].item_changes.some((change) =>
       change.type === 'QUANTITY' && change.product_name === edited.items[0].product_name_snapshot
@@ -581,6 +635,7 @@ test('edits a finalized list without recreating its proforma', () => {
         id: item.id, product_id: item.product_id,
         daily_price_toman: item.daily_price_toman,
         delivered_quantity: item.delivered_quantity,
+        delivered_at: item.delivered_at,
         remaining_expected_return_at: item.remaining_expected_return_at,
         notes: item.notes
       }))
@@ -661,6 +716,51 @@ test('records a partial return after the original estimate without requiring a n
     assert.equal(completed.items[0].item_status, 'RETURNED');
     assert.equal(completed.return_events.length, 2);
     assert.equal(completed.return_events[0].items[0].final_charged_days, 3);
+  } finally {
+    db.close();
+  }
+});
+
+test('keeps seven and three returned units on their own invoice dates and days', () => {
+  const db = createDatabase();
+  try {
+    const lists = createDeliveryListDraftService(db);
+    const invoices = createDeliveryInvoiceService(db);
+    const draft = lists.createDraft(1);
+    const saved = lists.saveDraft(draft.id, {
+      version: draft.version, customer_id: 1,
+      delivered_at: '2026-08-24T11:00:00+03:30',
+      expected_return_at: '2026-08-25T11:00:00+03:30',
+      items: [{ product_id: 1, daily_price_toman: 100000, delivered_quantity: 10 }]
+    });
+    const itemId = lists.finalizeDraft(draft.id, saved.version, 1).items[0].id;
+    lists.recordReturn(draft.id, {
+      returned_at: '2026-08-25T11:00:00+03:30',
+      items: [{ delivery_list_item_id: itemId, healthy_quantity: 7 }]
+    }, 1);
+    lists.recordReturn(draft.id, {
+      returned_at: '2026-08-27T11:00:00+03:30',
+      items: [{ delivery_list_item_id: itemId, healthy_quantity: 3 }]
+    }, 1);
+    const preview = invoices.getPreview(draft.id);
+    assert.deepEqual(preview.lines.map((line) => [line.quantity, line.billing_to_at, line.charged_days]), [
+      [7, '2026-08-25T11:00:00+03:30', 1],
+      [3, '2026-08-27T11:00:00+03:30', 3]
+    ]);
+    const issued = invoices.issueInvoice(draft.id, {
+      issued_at: '2026-08-27T14:00:00+03:30',
+      lines: preview.lines.map((line, index) => ({
+        return_event_item_id: line.return_event_item_id,
+        charged_days: index === 0 ? 2 : line.charged_days,
+        unit_price_toman: line.unit_price_toman
+      }))
+    }, 1);
+    const stored = invoices.getInvoice(draft.id, issued.id);
+    assert.deepEqual(stored.lines.map((line) => [line.quantity, line.charged_days, line.billing_to_at]), [
+      [7, 2, '2026-08-25T11:00:00+03:30'],
+      [3, 3, '2026-08-27T11:00:00+03:30']
+    ]);
+    assert.equal(issued.final_amount_toman, 2300000);
   } finally {
     db.close();
   }
@@ -755,6 +855,54 @@ test('edits an unbilled return date and reclassifies healthy items as damaged', 
       returned_at: '2026-08-26T11:00:00+03:30',
       items: [{ id: event.items[0].id, healthy_quantity: 2, damaged_quantity: 1, damage_notes: 'اضافه' }]
     }, 1), /تعداد کل/);
+  } finally {
+    db.close();
+  }
+});
+
+test('saves delivered-list and return edits together and rolls back an invalid return', () => {
+  const db = createDatabase();
+  try {
+    const service = createDeliveryListDraftService(db);
+    const draft = service.createDraft(1);
+    const original = {
+      customer_id: 1,
+      delivered_at: '2026-08-24T18:00:00+03:30',
+      expected_return_at: '2026-08-26T11:00:00+03:30',
+      items: [{ product_id: 1, daily_price_toman: 1500000, delivered_quantity: 2 }]
+    };
+    const saved = service.saveDraft(draft.id, { ...original, version: draft.version });
+    const delivered = service.finalizeDraft(draft.id, saved.version, 1);
+    const returned = service.recordReturn(draft.id, {
+      returned_at: '2026-08-25T11:00:00+03:30',
+      items: [{ delivery_list_item_id: delivered.items[0].id, healthy_quantity: 1 }]
+    }, 1);
+    const event = returned.return_events[0];
+    const draftEdit = { ...original, version: returned.version, notes: 'Checked at shift end' };
+    const validReturn = {
+      returned_at: event.returned_at,
+      items: [{ id: event.items[0].id, healthy_quantity: 0, damaged_quantity: 1, damage_notes: 'Broken' }]
+    };
+    assert.throws(() => service.saveChanges(draft.id, {
+      version: returned.version,
+      draft: draftEdit,
+      return_edits: [{ id: event.id, payload: { ...validReturn, items: [{ ...validReturn.items[0], healthy_quantity: 1 }] } }]
+    }, 1), DeliveryListDraftError);
+    assert.equal(service.getList(draft.id).notes, null);
+    assert.equal(service.getList(draft.id).return_events[0].items[0].damaged_quantity, 0);
+
+    const result = service.saveChanges(draft.id, {
+      version: returned.version,
+      draft: draftEdit,
+      return_edits: [{ id: event.id, payload: validReturn }]
+    }, 1);
+    assert.equal(result.notes, 'Checked at shift end');
+    assert.equal(result.return_events[0].items[0].damaged_quantity, 1);
+    assert.equal(result.return_events[0].items[0].damage_notes, 'Broken');
+    assert.throws(() => service.saveChanges(draft.id, {
+      version: returned.version,
+      return_edits: [{ id: event.id, payload: validReturn }]
+    }, 1), (error) => error instanceof DeliveryListDraftError && error.statusCode === 409);
   } finally {
     db.close();
   }
@@ -897,6 +1045,41 @@ test('removes a mistaken returned item after deleting its sent invoice', () => {
     assert.equal(corrected.invoices.length, 0);
     assert.equal(corrected.invoice_status, 'NONE');
     assert.ok(corrected.activity_history.some((entry) => entry.action === 'DELETE_INVOICE'));
+  } finally { db.close(); }
+});
+
+test('restores a deleted workflow invoice with its active lines and adjustments', () => {
+  const db = createDatabase();
+  try {
+    const lists = createDeliveryListDraftService(db);
+    const invoices = createDeliveryInvoiceService(db);
+    const draft = lists.createDraft(1);
+    const saved = lists.saveDraft(draft.id, {
+      version: draft.version, customer_id: 1,
+      delivered_at: '2026-08-24T18:00:00+03:30',
+      expected_return_at: '2026-08-25T11:00:00+03:30',
+      items: [{ product_id: 1, daily_price_toman: 100000, delivered_quantity: 1 }]
+    });
+    const delivered = lists.finalizeDraft(draft.id, saved.version, 1);
+    lists.recordReturn(draft.id, {
+      returned_at: '2026-08-25T11:00:00+03:30',
+      items: [{ delivery_list_item_id: delivered.items[0].id, healthy_quantity: 1 }]
+    }, 1);
+    const issued = invoices.issueInvoice(draft.id, {
+      lines: invoices.getPreview(draft.id).lines,
+      extras: [{ type: 'TRANSPORT', description: 'Delivery', amount_toman: 20000 }]
+    }, 1);
+    invoices.deleteInvoice(draft.id, issued.id, 1);
+    const replacement = invoices.issueInvoice(draft.id, {
+      lines: invoices.getPreview(draft.id).lines
+    }, 1);
+    assert.throws(() => invoices.restoreInvoice(draft.id, issued.id, 1), /فاکتور|تداخل|بازیابی/);
+    invoices.deleteInvoice(draft.id, replacement.id, 1);
+    const restored = invoices.restoreInvoice(draft.id, issued.id, 1);
+    assert.equal(restored.lines.length, 1);
+    assert.equal(restored.extras.length, 1);
+    assert.equal(restored.final_amount_toman, 120000);
+    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM audit_logs WHERE action = 'RESTORE_INVOICE'").get().count, 1);
   } finally { db.close(); }
 });
 
@@ -1281,6 +1464,7 @@ test('records a return as nonbillable when no invoice needs to be issued', () =>
 test('records deposits, completes settlement after final invoice and recalculates after voiding', () => {
   const db = createDatabase();
   try {
+    require('../src/db/migrations/025-settlement-events').up(db);
     const listService = createDeliveryListDraftService(db);
     const invoiceService = createDeliveryInvoiceService(db);
     const settlementService = createDeliverySettlementService(db);
@@ -1327,12 +1511,19 @@ test('records deposits, completes settlement after final invoice and recalculate
     assert.equal(summary.list.settlement_status, 'PAID');
     assert.equal(summary.balance_toman, 0);
     assert.equal(summary.payments.length, 2);
+    assert.equal(db.prepare('SELECT COUNT(*) AS count FROM settlement_events WHERE delivery_list_id = ?').get(draft.id).count, 1);
 
     summary = settlementService.voidPayment(draft.id, summary.payments[0].id, 1);
     assert.equal(summary.list.settlement_status, 'PARTIAL');
     assert.equal(summary.total_paid_toman, 500000);
     assert.equal(summary.payments[0].voided_by_name, 'مدیر');
     assert.equal(db.prepare("SELECT COUNT(*) AS count FROM audit_logs WHERE action IN ('RECORD_PAYMENT', 'VOID_PAYMENT')").get().count, 3);
+    summary = settlementService.restorePayment(draft.id, summary.payments[0].id, 1);
+    assert.equal(summary.list.settlement_status, 'PAID');
+    assert.equal(summary.total_paid_toman, 1500000);
+    assert.equal(summary.payments[0].voided_at, null);
+    assert.equal(db.prepare('SELECT COUNT(*) AS count FROM settlement_events WHERE delivery_list_id = ?').get(draft.id).count, 2);
+    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM audit_logs WHERE action = 'RESTORE_PAYMENT'").get().count, 1);
   } finally {
     db.close();
   }
@@ -1359,7 +1550,7 @@ test('uses the live delivered-list amount for payments before an invoice', () =>
       payment_method: 'CASH',
       paid_at: '2026-08-24T19:00:00+03:30'
     }, 1);
-    assert.equal(summary.list.settlement_status, 'PAID');
+    assert.equal(summary.list.settlement_status, 'PARTIAL');
     assert.equal(summary.balance_toman, 0);
 
     const increased = lists.saveDraft(draft.id, {
@@ -1375,7 +1566,112 @@ test('uses the live delivered-list amount for payments before an invoice', () =>
     lists.saveDraft(draft.id, { ...payload, version: increased.version }, 1);
     summary = settlements.getSummary(draft.id);
     assert.equal(summary.payable_total_toman, 100000);
-    assert.equal(summary.list.settlement_status, 'PAID');
+    assert.equal(summary.list.settlement_status, 'PARTIAL');
+  } finally { db.close(); }
+});
+
+test('allocates customer payments to the oldest issued debt and keeps excess as credit', () => {
+  const db = createDatabase();
+  try {
+    require('../src/db/migrations/023-customer-payments').up(db);
+    require('../src/db/migrations/024-customer-invoice-allocations').up(db);
+    const lists = createDeliveryListDraftService(db);
+    const invoices = createDeliveryInvoiceService(db);
+    const accounts = require('../src/services/customerPaymentService').createCustomerPaymentService(db);
+    const createBilledList = (day) => {
+      const draft = lists.createDraft(1);
+      const saved = lists.saveDraft(draft.id, {
+        version: draft.version, customer_id: 1,
+        delivered_at: `2026-08-${day}T18:00:00+03:30`,
+        expected_return_at: `2026-08-${Number(day) + 1}T11:00:00+03:30`,
+        items: [{ product_id: 1, daily_price_toman: 100000, delivered_quantity: 1 }]
+      });
+      const delivered = lists.finalizeDraft(draft.id, saved.version, 1);
+      lists.recordReturn(draft.id, {
+        returned_at: `2026-08-${Number(day) + 1}T11:00:00+03:30`,
+        items: [{ delivery_list_item_id: delivered.items[0].id, healthy_quantity: 1 }]
+      }, 1);
+      invoices.issueInvoice(draft.id, { lines: invoices.getPreview(draft.id).lines }, 1);
+      return draft.id;
+    };
+    const first = createBilledList('24');
+    const second = createBilledList('26');
+    assert.throws(() => createDeliverySettlementService(db).recordPayment(first, {
+      amount_toman: 1000, payment_method: 'CARD_TRANSFER', paid_at: '2026-08-28T11:00:00+03:30'
+    }, 1), DeliveryListDraftError);
+    const account = accounts.record(1, {
+      amount_toman: 250000, payment_method: 'CASH', paid_at: '2026-08-28T12:00:00+03:30'
+    }, 1);
+    assert.equal(account.payments[0].credit_toman, 50000);
+    const allocations = db.prepare('SELECT delivery_list_id, amount_toman FROM customer_payment_allocations ORDER BY id').all();
+    assert.deepEqual(allocations.map(({ delivery_list_id, amount_toman }) => [delivery_list_id, amount_toman]), [[first, 100000], [second, 100000]]);
+    accounts.voidPayment(1, account.payments[0].id, 1);
+    assert.equal(db.prepare('SELECT COUNT(*) AS count FROM payments WHERE voided_at IS NOT NULL').get().count, 2);
+    const oldAllocatedPayment = db.prepare('SELECT id FROM payments WHERE delivery_list_id = ? AND voided_at IS NOT NULL LIMIT 1').get(first);
+    accounts.record(1, {
+      amount_toman: 200000, payment_method: 'CASH', paid_at: '2026-08-29T12:00:00+03:30'
+    }, 1);
+    const restored = accounts.restorePayment(account.payments[0].id, 1);
+    assert.equal(restored.payments.find((payment) => payment.id === account.payments[0].id).credit_toman, 250000);
+    assert.throws(() => createDeliverySettlementService(db).restorePayment(first, oldAllocatedPayment.id, 1), DeliveryListDraftError);
+    assert.equal(db.prepare('SELECT COUNT(*) AS count FROM customer_payment_allocations WHERE customer_payment_id = ?')
+      .get(account.payments[0].id).count, 0);
+    assert.equal(db.prepare('SELECT COUNT(*) AS count FROM payments WHERE voided_at IS NOT NULL').get().count, 2);
+  } finally { db.close(); }
+});
+
+test('allocates partial customer payments to legacy debt and restores its balance after voiding', () => {
+  const db = createDatabase();
+  try {
+    require('../src/db/migrations/023-customer-payments').up(db);
+    require('../src/db/migrations/024-customer-invoice-allocations').up(db);
+    const invoiceId = db.prepare(`INSERT INTO invoices
+      (customer_id, date, price, invoice_type, status, settlement_status)
+      VALUES (1, '2026-08-20', 100000, 'LEGACY', 'ISSUED', 'UNPAID')`).run().lastInsertRowid;
+    const payments = require('../src/services/customerPaymentService').createCustomerPaymentService(db);
+    const first = payments.record(1, {
+      amount_toman: 40000, payment_method: 'CASH', paid_at: '2026-08-21T10:00:00+03:30'
+    }, 1);
+    assert.equal(first.payments[0].credit_toman, 0);
+    assert.equal(db.prepare('SELECT settlement_status, is_settled FROM invoices WHERE id = ?').get(invoiceId).settlement_status, 'PARTIAL');
+    const second = payments.record(1, {
+      amount_toman: 80000, payment_method: 'CASH', paid_at: '2026-08-22T10:00:00+03:30'
+    }, 1);
+    assert.equal(second.payments[0].credit_toman, 20000);
+    assert.equal(db.prepare('SELECT is_settled FROM invoices WHERE id = ?').get(invoiceId).is_settled, 1);
+    payments.voidPayment(1, second.payments[0].id, 1);
+    assert.equal(db.prepare('SELECT settlement_status, is_settled FROM invoices WHERE id = ?').get(invoiceId).settlement_status, 'PARTIAL');
+    assert.equal(db.prepare('SELECT is_settled FROM invoices WHERE id = ?').get(invoiceId).is_settled, 0);
+    const restored = payments.restorePayment(second.payments[0].id, 1);
+    assert.equal(restored.payments.find((entry) => entry.id === second.payments[0].id).credit_toman, 20000);
+    assert.equal(db.prepare('SELECT is_settled FROM invoices WHERE id = ?').get(invoiceId).is_settled, 1);
+    const lists = createDeliveryListDraftService(db);
+    const draft = lists.createDraft(1);
+    const saved = lists.saveDraft(draft.id, {
+      version: draft.version, customer_id: 1,
+      delivered_at: '2026-08-23T18:00:00+03:30',
+      expected_return_at: '2026-08-24T11:00:00+03:30',
+      items: [{ product_id: 1, daily_price_toman: 50000, delivered_quantity: 1 }]
+    });
+    const delivered = lists.finalizeDraft(draft.id, saved.version, 1);
+    lists.recordReturn(draft.id, {
+      returned_at: '2026-08-24T11:00:00+03:30',
+      items: [{ delivery_list_item_id: delivered.items[0].id, healthy_quantity: 1 }]
+    }, 1);
+    const invoices = createDeliveryInvoiceService(db);
+    invoices.issueInvoice(draft.id, { lines: invoices.getPreview(draft.id).lines }, 1);
+    assert.equal(payments.getAccount(1).payments.find((entry) => entry.id === second.payments[0].id).credit_toman, 0);
+    assert.equal(db.prepare('SELECT SUM(amount_toman) AS total FROM customer_payment_allocations WHERE delivery_list_id = ?')
+      .get(draft.id).total, 20000);
+    const standaloneId = db.prepare(`INSERT INTO invoices
+      (customer_id, date, price, invoice_type, status, settlement_status, final_amount_toman)
+      VALUES (1, '2026-08-25', 0, 'SUPPLEMENT', 'ISSUED', 'UNPAID', 70000)`).run().lastInsertRowid;
+    payments.record(1, {
+      amount_toman: 60000, payment_method: 'CASH', paid_at: '2026-08-26T10:00:00+03:30'
+    }, 1);
+    assert.equal(db.prepare('SELECT settlement_status FROM invoices WHERE id = ?').get(standaloneId).settlement_status, 'PARTIAL');
+    assert.equal(db.prepare('SELECT SUM(amount_toman) AS total FROM customer_invoice_allocations WHERE invoice_id = ?')
+      .get(standaloneId).total, 30000);
   } finally { db.close(); }
 });
 

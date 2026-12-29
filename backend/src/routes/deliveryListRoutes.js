@@ -19,6 +19,7 @@ const {
   getIssuedInvoice,
   updateIssuedInvoice,
   deleteIssuedInvoice,
+  restoreIssuedInvoice,
   updateInvoiceSendStatus,
   previewEitaaInvoice,
   sendEitaaInvoice,
@@ -27,11 +28,13 @@ const {
   getSettlement,
   recordPayment,
   voidPayment,
+  restorePayment,
   downloadProformaPdf,
   downloadInvoicePdf
 } = require('../controllers/deliveryListController');
 
 const router = express.Router();
+const requireRole = require('../middleware/requireRole');
 router.use(authMiddleware);
 
 const idValidation = param('id').isInt({ min: 1 });
@@ -59,9 +62,51 @@ router.put('/:id/draft', [
   body('items.*.delivered_quantity').isInt({ min: 1 }),
   body('items.*.notes').optional({ nullable: true }).isString().isLength({ max: 1000 })
 ], saveDraft);
+router.put('/:id/changes', [
+  idValidation,
+  body('version').isInt({ min: 1 }),
+  body('draft').optional({ nullable: true }).isObject(),
+  body('return_edits').optional().isArray({ max: 100 }),
+  body('return_edits.*.id').isInt({ min: 1 }),
+  body('return_edits.*.payload').isObject(),
+  body('return_edits.*.payload.returned_at').isISO8601(),
+  body('return_edits.*.payload.items').isArray({ min: 1, max: 500 })
+], (req, res) => {
+  const { validationResult } = require('express-validator');
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
+  if (!req.body.draft && !req.body.return_edits?.length) {
+    return res.status(400).json({ message: 'هیچ تغییری برای ذخیره ارسال نشده است' });
+  }
+  if (req.body.draft && (!Array.isArray(req.body.draft.items)
+    || !Number.isInteger(Number(req.body.draft.version)))) {
+    return res.status(400).json({ message: 'اطلاعات لیست برای ذخیره معتبر نیست' });
+  }
+  const db = require('../db/database');
+  const { createDeliveryListDraftService, DeliveryListDraftError } = require('../services/deliveryListDraftService');
+  const service = createDeliveryListDraftService(db);
+  try {
+    const result = service.saveChanges(req.params.id, req.body, req.user.id);
+    require('../services/deliveryListEventService').publish({
+      action: 'LIST_UPDATED', list_id: Number(req.params.id)
+    });
+    return res.json(result);
+  } catch (error) {
+    return res.status(error instanceof DeliveryListDraftError ? error.statusCode : 500)
+      .json({ message: error instanceof DeliveryListDraftError ? error.message : 'ذخیره تغییرات انجام نشد' });
+  }
+});
 // Keep the original delete URL as a backwards-compatible alias for safe list archiving.
 router.delete('/:id/draft', [idValidation], archiveList);
 router.delete('/:id', [idValidation], archiveList);
+router.post('/:id/restore', requireRole('MANAGER'), [idValidation], (req, res) => {
+  const db = require('../db/database');
+  const result = db.prepare('UPDATE delivery_lists SET archived_at = NULL, updated_at = CURRENT_TIMESTAMP, version = version + 1 WHERE id = ? AND archived_at IS NOT NULL').run(Number(req.params.id));
+  if (!result.changes) return res.status(404).json({ message: 'لیست آرشیوشده پیدا نشد' });
+  db.prepare(`INSERT INTO audit_logs (actor_user_id, entity_type, entity_id, action, after_json)
+    VALUES (?, 'DELIVERY_LIST', ?, 'RESTORE_DELIVERY_LIST', ?)`).run(req.user.id, String(req.params.id), JSON.stringify({ archived: false }));
+  return res.json({ restored: true });
+});
 router.post('/:id/finalize', [
   idValidation,
   body('version').isInt({ min: 1 })
@@ -139,6 +184,9 @@ router.put('/:id/invoices/:invoiceId', [
 router.delete('/:id/invoices/:invoiceId', [
   idValidation, param('invoiceId').isInt({ min: 1 })
 ], deleteIssuedInvoice);
+router.post('/:id/invoices/:invoiceId/restore', requireRole('MANAGER'), [
+  idValidation, param('invoiceId').isInt({ min: 1 })
+], restoreIssuedInvoice);
 router.patch('/:id/invoices/:invoiceId/send-status', [
   idValidation,
   param('invoiceId').isInt({ min: 1 }),
@@ -170,6 +218,7 @@ router.get('/:id/settlement', [idValidation], getSettlement);
 router.post('/:id/payments', [
   idValidation,
   body('invoice_id').optional({ nullable: true }).isInt({ min: 1 }),
+  body('bank_account_id').optional({ nullable: true }).isInt({ min: 1 }),
   body('amount_toman').isInt({ min: 1 }),
   body('payment_method').isIn(['CASH', 'POS', 'CARD_TRANSFER', 'OTHER']),
   body('reference_number').optional({ nullable: true }).isString().isLength({ max: 255 }),
@@ -180,6 +229,10 @@ router.post('/:id/payments/:paymentId/void', [
   idValidation,
   param('paymentId').isInt({ min: 1 })
 ], voidPayment);
+router.post('/:id/payments/:paymentId/restore', requireRole('MANAGER'), [
+  idValidation,
+  param('paymentId').isInt({ min: 1 })
+], restorePayment);
 router.get('/:id/proforma/pdf', [idValidation], downloadProformaPdf);
 router.get('/:id/invoices/:invoiceId/pdf', [
   idValidation,

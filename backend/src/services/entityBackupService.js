@@ -9,7 +9,7 @@ const GROUPS = {
   products: { label: 'محصولات', tables: ['product_categories', 'products', 'product_price_history', 'product_price_versions', 'product_price_version_items'] },
   customers: { label: 'مشتریان', tables: ['customers'] },
   lists: { label: 'لیست‌ها', tables: ['delivery_lists', 'delivery_list_items', 'return_events', 'return_event_items'] },
-  invoices: { label: 'فاکتورها', tables: ['invoices', 'invoice_lines', 'invoice_adjustments', 'payments', 'invoice_send_logs', 'eitaa_invoice_dispatches'] },
+  invoices: { label: 'فاکتورها', tables: ['bank_accounts', 'invoices', 'invoice_lines', 'invoice_adjustments', 'payments', 'customer_payments', 'customer_payment_allocations', 'customer_invoice_allocations', 'settlement_events', 'invoice_send_logs', 'eitaa_invoice_dispatches'] },
   damages: { label: 'لیست خسارت‌ها', tables: ['damaged_assets'] },
   repairers: { label: 'تعمیرکننده‌ها', tables: ['repairers', 'repairer_payments'] },
   admins: { label: 'ادمین‌ها', tables: ['users'], role: 'ADMIN' },
