@@ -1,8 +1,8 @@
 <template>
-  <div class="ops-page ops-report space-y-5" dir="rtl"><AppRouteHeader />
+  <div class="ops-page ops-report space-y-5" dir="rtl">
     <section class="ops-panel">
-      <header class="ops-hero"><span class="ops-eyebrow">گزارش / مالی</span><h2 class="ops-title">گزارش مالی روزانه</h2>
-        <p class="ops-description">صدور فاکتور، تسویه و دریافت‌های هر روز در یک دفتر عملیاتی.</p></header>
+      <header class="ops-hero"><span class="ops-eyebrow">گزارش / مالی</span><h1 class="ops-title">گزارش مالی روزانه</h1>
+        </header>
       <div class="ops-toolbar"><label class="app-filter-field"><span class="app-filter-label">تاریخ</span><JalaliDatePicker v-model="day" input-class="app-filter-control" /></label></div>
       <div class="ops-content"><p v-if="error" class="mb-3 text-rose-700" role="alert">{{ error }}</p>
       <div v-if="report" class="space-y-6">
@@ -30,13 +30,17 @@
 </template>
 <script setup>
 import { onMounted, ref, watch } from 'vue';
-import AppRouteHeader from '../ui/AppRouteHeader.vue';
+
 import JalaliDatePicker from '../JalaliDatePicker.vue';
 import { getCurrentPersianDate } from '../../utils/dateConverter';
 import { reportService } from '../../modules/reports/api/report.service';
 import { getApiErrorMessage } from '../../utils/apiError';
+import { restoreTableViewState, persistTableViewState } from '../../composables/useTableViewState';
 const today = getCurrentPersianDate();
 const day = ref(`${today.year}/${String(today.month).padStart(2, '0')}/${String(today.day).padStart(2, '0')}`);
+const tableViewFields = { day };
+restoreTableViewState('daily-finance', tableViewFields);
+persistTableViewState('daily-finance', tableViewFields);
 const report = ref(null); const loading = ref(false); const error = ref('');
 let requestId = 0;
 const number = (value) => Number(value || 0).toLocaleString('fa-IR');

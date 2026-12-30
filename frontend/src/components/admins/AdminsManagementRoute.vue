@@ -114,6 +114,7 @@ import AppIconButton from '../ui/AppIconButton.vue';
 import AppStatusBadge from '../ui/AppStatusBadge.vue';
 import AppTablePanel from '../ui/AppTablePanel.vue';
 import { usePaginatedList } from '../../composables/usePaginatedList';
+import { restoreTableViewState, persistTableViewState } from '../../composables/useTableViewState';
 import { getApiErrorMessage } from '../../utils/apiError';
 import { createAdmin, deleteAdmin, getAdmins, updateAdmin, updateAdminStatus } from '../../modules/admins/api/admin.service';
 
@@ -125,6 +126,8 @@ const statusSavingId = ref(null);
 const statusConfirmOpen = ref(false);
 const pendingStatusAdmin = ref(null);
 const searchQuery = ref('');
+const tableViewFields = { searchQuery };
+restoreTableViewState('admins', tableViewFields);
 const performanceAdmin = ref(null);
 const tableSectionRef = ref(null);
 const formOpen = ref(false);
@@ -142,6 +145,9 @@ const { currentPage, pageSize, pageSizeOptions, totalRows, totalPages, rowStartI
     initialPageSize: 15, pageSizeOptions: [10, 15, 20, 50],
     resetSources: [searchQuery], scrollTarget: tableSectionRef
   });
+restoreTableViewState('admins-page', { currentPage, pageSize });
+persistTableViewState('admins', tableViewFields);
+persistTableViewState('admins-page', { currentPage, pageSize });
 function clearFilters() { searchQuery.value = ''; }
 function formatNumber(value) { return Math.round(Number(value) || 0).toLocaleString('fa-IR'); }
 

@@ -5,7 +5,7 @@
       <AppButton :variant="view === 'account' ? 'primary' : 'secondary'" block @click="setView('account')">لیست‌ها
       </AppButton>
       <AppButton :variant="view === 'stats' ? 'primary' : 'secondary'" block @click="setView('stats')">حساب</AppButton>
-      <AppButton variant="secondary" block @click="router.push('/users')">بازگشت</AppButton>
+      <AppButton variant="secondary" block @click="goBack('/users')">بازگشت</AppButton>
     </AppRouteHeader>
 
     <CustomerSummaryPanel :customer="customer" :show-stats="view === 'stats'" :financial-status="financialStatus"
@@ -18,11 +18,12 @@
       :phone-duplicate-error="phoneDuplicateError" :changed="customerFormChanged" :saving="customerFormSaving"
       @toggle="isCustomerInfoOpen = !isCustomerInfoOpen" @update-field="updateProfileField"
       @update:notes="customerNotesDraft = $event" @save="saveCustomerForm" />
-    <CustomerPaymentsPanel v-if="view === 'stats'" :customer-id="customerId" @updated="loadWorkflow" />
+    <CustomerPaymentsPanel v-if="view === 'stats'" :customer-id="customerId"
+      :debt-toman="Number(summary.balance_toman || 0)" @updated="loadWorkflow" />
 
     <AppTablePanel v-if="view === 'account'">
       <template #filters>
-        <AppFilterBar class="customer-list-filters" columns-class="md:grid-cols-2 lg:grid-cols-7">
+        <AppFilterBar class="customer-list-filters" columns-class="md:grid-cols-2 xl:grid-cols-4">
           <label class="app-filter-field"><span class="app-filter-label">جست‌وجوی لیست</span>
             <input v-model.trim="searchQuery" class="app-filter-control !h-9" type="search"
               placeholder="شماره لیست" /></label>
@@ -179,6 +180,8 @@ import DeliverySettlementModal from '../delivery-lists/DeliverySettlementModal.v
 import { useDeliveryListStore } from '../../stores/deliveryListStore';
 import { useInvoiceStore } from '../../stores/invoiceStore';
 import { usePaginatedList } from '../../composables/usePaginatedList';
+import { useReturnNavigation } from '../../composables/useReturnNavigation';
+import { restoreTableViewState, persistTableViewState } from '../../composables/useTableViewState';
 import { useCustomerProfileForm } from '../../composables/useCustomerProfileForm';
 import { toPersianDate } from '../../utils/dateConverter';
 import { normalizeNumericSearch } from '../../utils/numberSearch';
@@ -186,6 +189,7 @@ import { invoiceWorkflowStatus } from '../../utils/invoiceWorkflowStatus';
 
 const props = defineProps({ id: { type: [String, Number], required: true } });
 const router = useRouter();
+const goBack = useReturnNavigation();
 const route = useRoute();
 const toast = useToast();
 const invoiceStore = useInvoiceStore();
@@ -232,6 +236,9 @@ const invoiceStatusFilter = ref('all');
 const sendStatusFilter = ref('all');
 const settlementStatusFilter = ref('all');
 const invoiceAmountFilter = ref('');
+const tableViewFields = { searchQuery, deliveryDateFilter, listStatusFilter, invoiceStatusFilter,
+  sendStatusFilter, settlementStatusFilter, invoiceAmountFilter };
+restoreTableViewState(`customer-lists:${customerId.value}`, tableViewFields);
 const invoiceAmountQuery = computed(() => normalizeNumericSearch(invoiceAmountFilter.value));
 const listSorts = reactive({ deliveredAt: 'desc', invoiceAmount: 'desc' });
 const listSortPriority = ref(['deliveredAt', 'invoiceAmount']);
@@ -302,6 +309,9 @@ const { currentPage, pageSize, pageSizeOptions, totalRows, totalPages, rowStartI
       settlementStatusFilter, invoiceAmountFilter],
     scrollTarget: tableSectionRef
   });
+restoreTableViewState(`customer-lists-page:${customerId.value}`, { currentPage, pageSize });
+persistTableViewState(`customer-lists:${customerId.value}`, tableViewFields);
+persistTableViewState(`customer-lists-page:${customerId.value}`, { currentPage, pageSize });
 
 const { customerProfileDraft, customerNotesDraft, accountStatusSelectOptions, customerFormSaving,
   customerFormChanged, phoneDuplicateError, resetFromCustomer, updateProfileField, saveCustomerForm } = useCustomerProfileForm({

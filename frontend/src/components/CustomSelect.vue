@@ -13,15 +13,15 @@
 
     <Teleport to="body">
       <div v-if="isOpen" class="fixed inset-0 z-[240]" @click="closeDropdown">
-        <div ref="dropdownRef" class="fixed z-[241] overflow-hidden rounded-lg border border-gray-200 bg-white shadow-xl"
+        <div ref="dropdownRef" class="fixed z-[241] overflow-hidden rounded border border-gray-200 bg-white shadow-xl"
           :style="dropdownStyle" @click.stop>
           <div class="flex flex-col gap-1 overflow-y-auto p-2" :style="{ maxHeight: dropdownStyle.maxHeight }">
             <button v-for="option in normalizedOptions" :key="String(option.value)" type="button"
-              class="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-right text-sm font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-500"
+              class="flex w-full items-center justify-between gap-3 rounded px-3 py-2.5 text-right text-sm font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500"
               :class="optionClasses(option)" @click="selectOption(option)">
               <span class="truncate">{{ option.label }}</span>
               <span v-if="isSelected(option)"
-                class="inline-flex h-5 w-5 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
+                class="inline-flex h-5 w-5 items-center justify-center rounded bg-indigo-100 text-indigo-700">
                 <svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
                 </svg>
@@ -81,10 +81,10 @@ function isSelected(option) {
 
 function optionClasses(option) {
   if (isSelected(option)) {
-    return 'bg-emerald-50 text-slate-900 shadow-sm ring-1 ring-emerald-200';
+    return 'bg-indigo-50 text-slate-900 ring-1 ring-indigo-200';
   }
 
-  return 'text-slate-600 hover:bg-emerald-50 hover:text-slate-900';
+  return 'text-slate-600 hover:bg-indigo-50 hover:text-slate-900';
 }
 
 function closeDropdown() {

@@ -5,6 +5,7 @@ import 'vue-toastification/dist/index.css';
 import App from './App.vue';
 import router from './router';
 import './style.css';
+import './design-system.css';
 
 const app = createApp(App);
 const pinia = createPinia();

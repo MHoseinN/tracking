@@ -1,17 +1,17 @@
 <template>
-  <div>
+  <div class="settings-workspace">
     <AppRouteHeader>
       <button type="button" class="app-button-primary w-full" :disabled="loading || saving" @click="openConfirm">
         ذخیره تنظیمات
       </button>
-      <button type="button" class="app-button-secondary w-full" @click="router.push('/home')">بازگشت</button>
+      <button type="button" class="app-button-secondary w-full" @click="goBack('/home')">بازگشت</button>
     </AppRouteHeader>
 
     <AppContentState v-if="loading" loading message="در حال دریافت تنظیمات..." />
     <section v-else class="app-panel p-6">
       <h2 class="text-xl font-black text-slate-900">تنظیمات مجموعه و محاسبه فاکتور</h2>
 
-      <div class="mt-6 space-y-6 rounded-lg border border-emerald-200 bg-emerald-50 p-5">
+      <div class="settings-workspace__core mt-6 space-y-6 rounded-lg border p-5">
         <label class="block max-w-xl space-y-2">
           <span class="text-sm font-bold text-emerald-950">نام مجموعه</span>
           <input v-model.trim="collectionName" type="text" maxlength="120"
@@ -25,8 +25,8 @@
         </label>
       </div>
 
-      <section class="mt-8 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-[0_20px_60px_-40px_rgba(15,23,42,0.45)]">
-        <div class="relative overflow-hidden bg-slate-900 px-6 py-7 text-white sm:px-8">
+      <section class="settings-workspace__backup mt-8 overflow-hidden border bg-white">
+        <div class="settings-workspace__backup-head relative overflow-hidden px-6 py-7 sm:px-8">
           <div class="pointer-events-none absolute -left-12 -top-20 h-56 w-56 rounded-full border-[36px] border-emerald-400/10"></div>
           <div class="pointer-events-none absolute left-24 -bottom-28 h-48 w-48 rounded-full bg-emerald-400/10 blur-2xl"></div>
           <div class="relative flex items-center gap-4">
@@ -37,7 +37,6 @@
             </div>
             <div>
               <h3 class="text-xl font-black">پشتیبان‌گیری اطلاعات</h3>
-              <p class="mt-1 text-sm text-slate-300">نسخه موردنظر را انتخاب و دریافت کنید.</p>
             </div>
           </div>
         </div>
@@ -70,7 +69,7 @@
             </div>
           </form>
 
-          <div class="flex flex-col justify-between rounded-2xl border border-emerald-100 bg-gradient-to-br from-emerald-50 to-white p-5 sm:p-6">
+          <div class="settings-workspace__backup-new flex flex-col justify-between border p-5 sm:p-6">
             <div>
               <div class="mb-6 flex h-9 w-9 items-center justify-center rounded-xl bg-white text-emerald-700 shadow-sm">＋</div>
               <h4 class="text-base font-black text-slate-900">بکاپ جدید</h4>
@@ -124,6 +123,7 @@ import BankAccountsPanel from './BankAccountsPanel.vue';
 import AppRouteHeader from '../ui/AppRouteHeader.vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
+import { useReturnNavigation } from '../../composables/useReturnNavigation';
 import { useToast } from 'vue-toastification';
 import AppContentState from '../AppContentState.vue';
 import ConfirmModal from '../ConfirmModal.vue';
@@ -135,6 +135,7 @@ import { getApiErrorMessage } from '../../utils/apiError';
 import { toPersianDate } from '../../utils/dateConverter';
 
 const router = useRouter();
+const goBack = useReturnNavigation();
 const toast = useToast();
 const loading = ref(true);
 const saving = ref(false);

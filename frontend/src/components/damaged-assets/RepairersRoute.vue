@@ -1,12 +1,11 @@
 <template>
   <div ref="tableRef" class="space-y-5">
     <AppRouteHeader>
-      <AppButton variant="secondary" block @click="router.push('/damaged-assets')">بازگشت</AppButton>
+      <AppButton variant="secondary" block @click="goBack('/damaged-assets')">بازگشت</AppButton>
       <AppButton variant="primary" block @click="openRepairer()">افزودن تعمیرکننده</AppButton>
     </AppRouteHeader>
 
-    <AppTablePanel title="تعمیرکننده‌ها و مراکز خدمات" :count="loading ? null : filteredRepairers.length"
-      description="بدهی هر مرکز از هزینه تعمیر اقلام منهای پرداخت‌های ثبت‌شده محاسبه می‌شود.">
+    <AppTablePanel title="تعمیرکننده‌ها و مراکز خدمات" :count="loading ? null : filteredRepairers.length">
       <template #filters>
         <AppFilterBar columns-class="md:grid-cols-2 lg:grid-cols-3">
           <label class="app-filter-field"><span class="app-filter-label">جست‌وجو</span>
@@ -96,6 +95,7 @@
 import AppRouteHeader from '../ui/AppRouteHeader.vue';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
+import { useReturnNavigation } from '../../composables/useReturnNavigation';
 import { useToast } from 'vue-toastification';
 import AppButton from '../ui/AppButton.vue';
 import AppDataTable from '../ui/AppDataTable.vue';
@@ -107,15 +107,19 @@ import ConfirmModal from '../ConfirmModal.vue';
 import CustomSelect from '../CustomSelect.vue';
 import JalaliDatePicker from '../JalaliDatePicker.vue';
 import { usePaginatedList } from '../../composables/usePaginatedList';
+import { restoreTableViewState, persistTableViewState } from '../../composables/useTableViewState';
 import { toGregorianDate, toPersianDate } from '../../utils/dateConverter';
 import { getApiErrorMessage } from '../../utils/apiError';
 import { damagedAssetService as service } from '../../modules/damaged-assets/api/damagedAsset.service';
 
 const router = useRouter(), toast = useToast(), tableRef = ref(null);
+const goBack = useReturnNavigation();
 const repairers = ref([]), assets = ref([]), payments = ref([]);
 const loading = ref(false), busy = ref(false), repairerOpen = ref(false), formError = ref('');
 const paymentRepairer = ref(null), toDelete = ref(null);
 const search = ref(''), debtFilter = ref('all');
+const tableViewFields = { search, debtFilter };
+restoreTableViewState('repairers', tableViewFields);
 const repairerForm = reactive({ id: null, name: '', phone: '', notes: '' });
 const paymentForm = reactive({ amount_toman: '', paid_at: '', notes: '' });
 const fmt = (value) => Number(value || 0).toLocaleString('fa-IR');
@@ -129,6 +133,9 @@ const filteredRepairers = computed(() => repairers.value.filter((repairer) => {
 const { currentPage, pageSize, pageSizeOptions, totalRows, totalPages, rowStartIndex,
   paginatedItems: paginatedRepairers, visiblePageNumbers, goToPage } = usePaginatedList(filteredRepairers,
   { initialPageSize: 15, pageSizeOptions: [10, 15, 20, 50, 100], resetSources: [search, debtFilter], scrollTarget: tableRef });
+restoreTableViewState('repairers-page', { currentPage, pageSize });
+persistTableViewState('repairers', tableViewFields);
+persistTableViewState('repairers-page', { currentPage, pageSize });
 const currentRepairer = computed(() => repairers.value.find((repairer) => repairer.id === paymentRepairer.value?.id));
 const repairerAssets = computed(() => assets.value.filter((asset) => asset.repairer_id === paymentRepairer.value?.id && asset.repair_cost_toman > 0)
   .sort((a, b) => String(a.returned_at || '').localeCompare(String(b.returned_at || ''))));

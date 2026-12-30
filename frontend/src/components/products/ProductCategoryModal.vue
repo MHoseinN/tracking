@@ -1,6 +1,5 @@
 <template>
-  <AppModal :is-open="isOpen" :title="category?.id ? 'ویرایش دسته‌بندی' : 'افزودن دسته‌بندی'"
-    description="دسته‌بندی‌ها برای مرتب‌سازی و جست‌وجوی سریع محصولات استفاده می‌شوند." size="md" :busy="saving"
+  <AppModal :is-open="isOpen" :title="category?.id ? 'ویرایش دسته‌بندی' : 'افزودن دسته‌بندی'" size="md" :busy="saving"
     @close="$emit('close')">
     <form id="product-category-form" class="space-y-5" @submit.prevent="handleSubmit">
       <AppFormField for-id="category-name" label="نام دسته‌بندی" :error="errorMessage" required>

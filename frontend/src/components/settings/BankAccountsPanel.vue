@@ -1,6 +1,6 @@
 <template>
   <section class="ops-panel mt-5" aria-label="حساب‌های مقصد واریز">
-    <header class="ops-hero"><span class="ops-eyebrow">تنظیمات / مالی</span><h2 class="ops-title">حساب‌های مقصد واریز</h2><p class="ops-description">حساب‌های دریافت وجه را تعریف و وضعیت استفاده از آن‌ها را مدیریت کنید.</p></header>
+    <header class="ops-hero"><span class="ops-eyebrow">تنظیمات / مالی</span><h2 class="ops-title">حساب‌های مقصد واریز</h2></header>
     <form class="ops-toolbar" @submit.prevent="create">
       <label class="app-filter-field"><span class="app-filter-label">نام صاحب یا عنوان حساب</span>
         <input v-model.trim="label" class="app-filter-control" maxlength="100" required /></label>

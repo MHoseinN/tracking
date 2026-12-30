@@ -2,8 +2,8 @@
   <div class="space-y-1">
     <button
       type="button"
-      class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-right text-sm transition"
-      :class="isSelected ? 'bg-emerald-50 text-emerald-800' : 'text-slate-700 hover:bg-stone-50'"
+      class="product-catalog-sidebar__item flex w-full items-center gap-2 rounded-lg px-3 py-2 text-right text-sm transition"
+      :class="{ 'is-selected': isSelected }"
       @click="handleClick"
     >
       <span

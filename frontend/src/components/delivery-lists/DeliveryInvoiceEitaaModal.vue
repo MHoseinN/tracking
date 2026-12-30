@@ -2,13 +2,12 @@
   <Teleport to="body">
     <div v-if="isOpen" class="fixed inset-0 z-[160] flex items-center justify-center bg-slate-950/65 p-3 backdrop-blur-sm sm:p-6"
       @click.self="!eitaaBusy && emit('close')">
-      <div class="ops-dialog flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden rounded-[28px] border border-white/70 bg-[#f5faf7] shadow-[0_32px_90px_-22px_rgba(2,38,33,0.65)]">
+      <div class="ops-dialog ops-dialog--eitaa flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden rounded-[28px] border border-white/70 bg-[#f5faf7] shadow-[0_32px_90px_-22px_rgba(2,38,33,0.65)]" role="dialog" aria-modal="true" aria-label="صدور فاکتور در ایتا">
         <header class="relative flex shrink-0 flex-wrap items-center justify-between gap-4 overflow-hidden bg-gradient-to-l from-[#075c4f] via-[#0d7865] to-[#153e4c] px-5 py-5 text-white sm:px-7">
           <div class="absolute -left-8 -top-20 h-48 w-48 rounded-full border border-white/15"></div>
           <div class="relative flex items-center gap-4">
             <span class="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/15 text-2xl shadow-inner">↗</span>
             <div>
-              <p class="text-[11px] font-bold tracking-widest text-emerald-100">ارسال و پیگیری در ایتا</p>
               <h3 class="mt-1 text-xl font-black">صدور فاکتور</h3>
               <p class="mt-1 text-xs text-emerald-50/90">شماره فاکتور {{ invoice?.invoice_number || '—' }}</p>
             </div>
@@ -29,7 +28,7 @@
               {{ invoice?.eitaa_issued_at ? '● صادرشده در ایتا' : '● در انتظار صدور' }}</span>
           </div>
           <section v-if="listId" class="rounded-3xl border border-emerald-100 bg-white p-4 shadow-sm sm:p-6">
-            <div class="mb-4"><h4 class="text-base font-black text-[#123f38]">آماده‌سازی ارسال</h4><p class="mt-1 text-xs text-slate-500">قالب پیام را انتخاب کنید و پیش‌نمایش را بررسی کنید.</p></div>
+            <div class="mb-4"><h4 class="text-base font-black text-[#123f38]">آماده‌سازی ارسال</h4></div>
 
             <div class="flex flex-wrap items-end gap-3 rounded-2xl border border-slate-100 bg-[#f7faf9] p-4">
               <div class="grid min-w-40 flex-1 gap-1.5 text-xs font-bold text-slate-600">

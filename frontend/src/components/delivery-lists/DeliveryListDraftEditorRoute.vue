@@ -9,7 +9,7 @@
         @click="openFinalizeConfirm">
         {{ finalizing ? (isDraft ? 'در حال ثبت تحویل...' : 'در حال ذخیره...') : (isDraft ? 'ثبت نهایی تحویل' : 'ذخیره') }}
       </button>
-      <button type="button" class="app-button-secondary w-full" @click="router.push('/lists')">بازگشت</button>
+      <button type="button" class="app-button-secondary w-full" @click="goBack('/lists')">بازگشت</button>
     </AppRouteHeader>
 
     <AppContentState v-if="loading" loading message="در حال آماده‌سازی پیش‌نویس..." />
@@ -333,7 +333,7 @@
           <div class="draft-summary-group">
             <div v-if="!isDraft && primaryReturnAt" class="draft-return-date-card">
               <span>زمان برگشت بیشترین اقلام</span>
-              <strong>{{ formatReturnEventDate(primaryReturnAt) }}</strong>
+              <strong>{{ formatReturnSummaryDate(primaryReturnAt) }}</strong>
             </div>
             <div class="draft-price-summary">
               <div class="draft-estimated-price">
@@ -532,6 +532,7 @@ import AppRouteHeader from '../ui/AppRouteHeader.vue';
 import DeliveryListSaveIndicators from './DeliveryListSaveIndicators.vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
+import { useReturnNavigation } from '../../composables/useReturnNavigation';
 import { useToast } from 'vue-toastification';
 import AppContentState from '../AppContentState.vue';
 import ConfirmModal from '../ConfirmModal.vue';
@@ -555,6 +556,7 @@ const props = defineProps({
 const emit = defineEmits(['saved', 'finalized']);
 const route = useRoute();
 const router = useRouter();
+const goBack = useReturnNavigation();
 const toast = useToast();
 const draftStore = useDeliveryListStore();
 const invoiceStore = useInvoiceStore();
@@ -1427,6 +1429,13 @@ function formatReturnEventDate(value) {
   const date = toPersianDate(text.slice(0, 10));
   const time = text.slice(11, 16);
   return `${date}${time ? ` - ${time}` : ''}`;
+}
+
+function formatReturnSummaryDate(value) {
+  if (!value) return '';
+  const date = toPersianDate(String(value).slice(0, 10));
+  const time = String(value).slice(11, 16);
+  return toPersianDigits(`${date}، ساعت ${time}`);
 }
 
 function returnEventIsInvoiced(event) {
@@ -3591,7 +3600,7 @@ function formatSavedTime(value) {
   color: #334155;
   font-size: .95rem;
   font-weight: 900;
-  direction: ltr;
+  direction: rtl;
   unicode-bidi: isolate;
   white-space: nowrap;
 }

@@ -34,25 +34,21 @@
         @update:notes="$emit('update:notes', $event)" @save="$emit('save')" />
     </section>
 
-    <AppFinancialOverview v-if="showStats"
-      primary-label="مبلغ تسویه‌شده"
-      :primary-value="settledAmount"
-      primary-meta="مجموع پرداخت‌های معتبر این مشتری"
-      :primary-percent="settledPercent"
-      primary-percent-label="تسویه‌شده"
-      danger-label="مبلغ تسویه‌نشده"
-      :danger-value="remainingAmount"
-      :danger-percent="remainingPercent"
-      danger-percent-label="در انتظار"
-      :items="customerOverviewItems"
-      status-title="روند تسویه مشتری"
-      :status-items="customerSettlementItems" />
+    <div v-if="showStats" class="customer-finance-cards" aria-label="خلاصه مالی مشتری">
+      <article class="customer-finance-card customer-finance-card--total"><span>کل درآمد حاصل از مشتری</span><div class="customer-finance-card__total"><strong>{{ payableAmount }}</strong><small>{{ listCount }} لیست ثبت‌شده</small></div></article>
+      <article class="customer-finance-card customer-finance-card--paid">
+        <div class="customer-finance-card__details"><span>تسویه‌شده</span><strong>{{ settledAmount }}</strong></div>
+        <div class="customer-finance-card__ring customer-finance-card__ring--paid" :style="{ '--progress': `${settledPercent}%` }" role="img" :aria-label="`تسویه‌شده: ${settledPercent} درصد از کل`"><b>{{ settledPercent.toLocaleString('fa-IR') }}٪</b></div>
+      </article>
+      <article class="customer-finance-card customer-finance-card--debt">
+        <div class="customer-finance-card__details"><span>بدهی</span><strong>{{ remainingAmount }}</strong></div>
+        <div class="customer-finance-card__ring customer-finance-card__ring--debt" :style="{ '--progress': `${remainingPercent}%` }" role="img" :aria-label="`بدهی: ${remainingPercent} درصد از کل`"><b>{{ remainingPercent.toLocaleString('fa-IR') }}٪</b></div>
+      </article>
+    </div>
   </section>
 </template>
 
 <script setup>
-import { computed } from 'vue';
-import AppFinancialOverview from '../AppFinancialOverview.vue';
 import CustomerProfileEditor from './CustomerProfileEditor.vue';
 
 const props = defineProps({
@@ -77,25 +73,29 @@ const props = defineProps({
 
 const emit = defineEmits(['toggle', 'update-field', 'update:notes', 'save']);
 
-const customerOverviewItems = computed(() => [
-  { label: 'جمع مبلغ لیست‌ها و فاکتورها', value: props.payableAmount, tone: 'blue', icon: 'invoice' },
-  { label: 'تعداد لیست‌ها', value: props.listCount, tone: 'amber', icon: 'box' }
-]);
-const customerSettlementItems = computed(() => [
-  { label: 'تسویه‌شده', value: `${toPersianNumber(props.settledPercent)}٪`, percent: props.settledPercent, tone: 'success' },
-  { label: 'در انتظار', value: `${toPersianNumber(props.remainingPercent)}٪`, percent: props.remainingPercent, tone: 'danger' }
-]);
-
-function toPersianNumber(value) {
-  return Math.round(Number(value) || 0).toLocaleString('fa-IR');
-}
-
 function handleUpdateField(field, value) {
   emit('update-field', field, value);
 }
 </script>
 
 <style scoped>
+.customer-finance-cards { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1rem; }
+.customer-finance-card { display:flex; min-height:9rem; flex-direction:column; justify-content:space-between; padding:1.25rem 1.4rem; border:1px solid #dfe8df; border-radius:1rem; background:linear-gradient(130deg,#fff,#f8fbf8); box-shadow:0 6px 20px #163b2308; }
+.customer-finance-card span { color:#52695e; font-size:.8rem; font-weight:850; }
+.customer-finance-card strong { color:#153c30; font-size:clamp(1.05rem,2vw,1.5rem); font-weight:950; }
+.customer-finance-card__total { display:flex; flex-wrap:wrap; align-items:end; justify-content:space-between; gap:.4rem 1rem; }
+.customer-finance-card__total small { border-radius:2rem; padding:.3rem .7rem; background:#e9f2ec; color:#2f6651; font-size:.72rem; font-weight:800; white-space:nowrap; }
+.customer-finance-card--paid { border-color:#c8e8d8; background:linear-gradient(130deg,#effbf4,#fff); }
+.customer-finance-card--debt { border-color:#f5d9db; background:linear-gradient(130deg,#fff2f3,#fff); }
+.customer-finance-card--debt strong { color:#c22646; }
+.customer-finance-card--paid,.customer-finance-card--debt { flex-direction:row; align-items:center; gap:1rem; }
+.customer-finance-card__details { display:flex; min-width:0; height:100%; flex-direction:column; justify-content:space-between; gap:.75rem; }
+.customer-finance-card__ring { display:grid; width:5.7rem; height:5.7rem; flex:none; place-items:center; border-radius:50%; background:conic-gradient(var(--ring-color) var(--progress),var(--ring-track) 0); }
+.customer-finance-card__ring::before { content:''; grid-area:1/1; width:4.15rem; height:4.15rem; border-radius:50%; background:#fff; }
+.customer-finance-card__ring b { z-index:1; grid-area:1/1; font-size:1.05rem; color:var(--ring-color); }
+.customer-finance-card__ring--paid { --ring-color:#119a73; --ring-track:#d5eee3; }
+.customer-finance-card__ring--debt { --ring-color:#df4660; --ring-track:#f8dce2; }
+@media(max-width:700px) { .customer-finance-cards { grid-template-columns:1fr; } .customer-finance-card { min-height:6.5rem; } }
 .customer-summary__profile { overflow:hidden; border:1px solid #dde5e1; border-radius:.85rem; background:#fff; box-shadow:0 4px 14px rgb(15 23 42 / .05); }
 .customer-summary__preview { display:grid; width:100%; min-height:5.5rem; grid-template-columns:auto minmax(9rem,1fr) minmax(28rem,3fr) auto; align-items:center; gap:1rem; padding:.85rem 1rem; text-align:right; transition:background .18s ease; }
 .customer-summary__preview:hover { background:#fbfdfc; }

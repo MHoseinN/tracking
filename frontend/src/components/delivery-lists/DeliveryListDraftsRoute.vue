@@ -6,7 +6,7 @@
     </AppRouteHeader>
     <AppTablePanel>
       <template #filters>
-        <AppFilterBar columns-class="md:grid-cols-2 lg:grid-cols-7">
+        <AppFilterBar columns-class="md:grid-cols-2 xl:grid-cols-4">
           <label class="app-filter-field">
             <span class="app-filter-label">جستجو</span>
             <input v-model.trim="searchQuery" type="search" placeholder="مشتری یا شماره لیست"
@@ -41,7 +41,7 @@
       </template>
 
       <AppDataTable class="delivery-lists-table" :column-count="9" :loading="draftStore.loading"
-        :empty="!filteredDrafts.length" min-width="100%" sticky-header loading-message="در حال دریافت لیست‌ها..."
+        :empty="!filteredDrafts.length" min-width="1100px" sticky-header loading-message="در حال دریافت لیست‌ها..."
         empty-message="لیستی با این جست‌وجو یا فیلتر پیدا نشد.">
         <template #head>
           <tr>
@@ -64,7 +64,7 @@
           <td class="text-center font-bold text-slate-500">
             {{ formatNumber(rowStartIndex + index + 1) }}
           </td>
-          <td class="font-bold text-slate-900">{{ draft.customer_name || 'نامشخص' }}</td>
+          <td class="font-bold text-slate-900"><span class="workbench-row-title">{{ draft.customer_name || 'نامشخص' }}</span><small class="workbench-row-meta">لیست {{ draft.list_number || draft.id }}</small></td>
           <td class="text-center">{{ formatDate(draft.delivered_at) }}</td>
           <td class="text-center">
             <AppStatusButton group="list" :status="draft.status" :loading="isActionLoading(draft, 'list')"
@@ -172,6 +172,7 @@ import DeliveryListEditModal from './DeliveryListEditModal.vue';
 import DeliverySettlementModal from './DeliverySettlementModal.vue';
 import { deliveryListService } from '../../modules/delivery-lists/api/deliveryList.service';
 import { usePaginatedList } from '../../composables/usePaginatedList';
+import { restoreTableViewState, persistTableViewState } from '../../composables/useTableViewState';
 import { useDeliveryListStore } from '../../stores/deliveryListStore';
 import { invoiceWorkflowStatus } from '../../utils/invoiceWorkflowStatus';
 import { useInvoiceStore } from '../../stores/invoiceStore';
@@ -219,6 +220,9 @@ const invoiceStatusFilter = ref('all');
 const sendStatusFilter = ref('all');
 const settlementStatusFilter = ref('all');
 const invoiceAmountFilter = ref('');
+const tableViewFields = { searchQuery, deliveryDateFilter, listStatusFilter, invoiceStatusFilter,
+  sendStatusFilter, settlementStatusFilter, invoiceAmountFilter };
+restoreTableViewState('delivery-lists', tableViewFields);
 const invoiceAmountQuery = computed(() => normalizeNumericSearch(invoiceAmountFilter.value));
 const deliveryDateGregorian = computed(() => deliveryDateFilter.value
   ? toGregorianDate(deliveryDateFilter.value) : '');
@@ -298,6 +302,9 @@ const {
     settlementStatusFilter, invoiceAmountFilter],
   scrollTarget: tableSectionRef
 });
+restoreTableViewState('delivery-lists-page', { currentPage, pageSize });
+persistTableViewState('delivery-lists', tableViewFields);
+persistTableViewState('delivery-lists-page', { currentPage, pageSize });
 
 onMounted(async () => {
   if (await loadLists({ silent: draftStore.lists.length > 0 })) notifyPendingInvoices();
@@ -597,7 +604,7 @@ function formatDate(value) {
 }
 
 .delivery-lists-table {
-  overflow-x: hidden;
+  overflow-x: auto;
 }
 
 .delivery-lists-table :deep(.delivery-list-row) {

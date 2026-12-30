@@ -110,6 +110,30 @@ function createCustomerPaymentService(db) {
     }
   }
 
+  function currentBalance(customerId) {
+    const settlement = createDeliverySettlementService(db);
+    const activeLists = db.prepare(`SELECT id FROM delivery_lists
+      WHERE customer_id = ? AND archived_at IS NULL AND status <> 'DRAFT'`).all(customerId);
+    let due = activeLists.reduce((sum, list) => sum + settlement.getSummary(list.id).balance_toman, 0);
+    const standalone = db.prepare(`SELECT i.invoice_type, i.price, i.final_amount_toman,
+      COALESCE((SELECT SUM(a.amount_toman) FROM customer_invoice_allocations a
+        JOIN customer_payments cp ON cp.id = a.customer_payment_id
+        WHERE a.invoice_id = i.id AND cp.voided_at IS NULL), 0) AS allocated_toman
+      FROM invoices i WHERE i.customer_id = ? AND i.delivery_list_id IS NULL
+        AND i.deleted_at IS NULL AND ((i.invoice_type = 'LEGACY' AND COALESCE(i.is_settled, 0) = 0)
+          OR (i.invoice_type <> 'LEGACY' AND i.status = 'ISSUED' AND i.settlement_status <> 'PAID'))`).all(customerId);
+    due += standalone.reduce((sum, invoice) => sum + Math.max(0,
+      Number(invoice.invoice_type === 'LEGACY' ? invoice.price : invoice.final_amount_toman)
+      - Number(invoice.allocated_toman)), 0);
+    const unallocated = db.prepare(`SELECT COALESCE(SUM(cp.amount_toman
+      - COALESCE((SELECT SUM(a.amount_toman) FROM customer_payment_allocations a
+        WHERE a.customer_payment_id = cp.id), 0)
+      - COALESCE((SELECT SUM(a.amount_toman) FROM customer_invoice_allocations a
+        WHERE a.customer_payment_id = cp.id), 0)), 0) AS total
+      FROM customer_payments cp WHERE cp.customer_id = ? AND cp.voided_at IS NULL`).get(customerId).total;
+    return { balance: Math.max(0, due - Number(unallocated)), credit: Math.max(0, Number(unallocated) - due) };
+  }
+
   function record(customerId, payload, actorUserId) {
     const amount = Number(payload.amount_toman);
     if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error('مبلغ پرداخت نامعتبر است');
@@ -129,6 +153,9 @@ function createCustomerPaymentService(db) {
         .run(customerId, bankAccountId, amount, payload.payment_method,
           payload.reference_number || null, paidAt.toISOString(), actorUserId, payload.notes || null);
       allocateCredit(customerId);
+      const balance = currentBalance(customerId);
+      db.prepare(`UPDATE customer_payments SET balance_after_toman = ?, credit_after_toman = ? WHERE id = ?`)
+        .run(balance.balance, balance.credit, result.lastInsertRowid);
       db.prepare(`INSERT INTO audit_logs (actor_user_id, entity_type, entity_id, action, after_json)
         VALUES (?, 'CUSTOMER_PAYMENT', ?, 'RECORD_CUSTOMER_PAYMENT', ?)`)
         .run(actorUserId, String(result.lastInsertRowid), JSON.stringify({ customer_id: customerId, amount_toman: amount }));
@@ -146,7 +173,7 @@ function createCustomerPaymentService(db) {
       for (const allocation of allocations) {
         db.prepare('UPDATE payments SET voided_at = CURRENT_TIMESTAMP, voided_by_user_id = ? WHERE id = ?')
           .run(actorUserId, allocation.payment_id);
-        recalculateSettlementStatus(db, allocation.delivery_list_id);
+        recalculateSettlementStatus(db, allocation.delivery_list_id, { includeArchived: true });
       }
       const invoiceAllocations = db.prepare('SELECT DISTINCT invoice_id FROM customer_invoice_allocations WHERE customer_payment_id = ?')
         .all(payment.id);

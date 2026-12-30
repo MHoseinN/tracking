@@ -32,10 +32,6 @@
     <Teleport to="body">
       <div v-if="show" ref="calendarPanel" class="jalali-picker__panel" :style="calendarStyle" role="dialog"
         aria-label="انتخاب تاریخ شمسی" dir="rtl" @keydown.esc="closeCalendar">
-        <div class="jalali-picker__panel-heading">
-          <div><strong>انتخاب تاریخ</strong><span>تقویم شمسی</span></div>
-          <button type="button" class="jalali-picker__close" aria-label="بستن تقویم" @click="closeCalendar">×</button>
-        </div>
         <div class="jalali-picker__month-bar">
           <button type="button" class="jalali-picker__nav" aria-label="ماه قبل" @click="prevMonth">‹</button>
           <div class="jalali-picker__month-label">{{ monthLabel }} <span>{{ formatYear(currentYear) }}</span></div>
@@ -248,8 +244,8 @@ function removePositionListeners() {
 function updateCalendarPosition() {
   if (!show.value || !pickerRoot.value) return;
   const triggerRect = pickerRoot.value.getBoundingClientRect();
-  const panelWidth = calendarPanel.value?.offsetWidth || 256;
-  const panelHeight = calendarPanel.value?.offsetHeight || 342;
+  const panelWidth = calendarPanel.value?.offsetWidth || 272;
+  const panelHeight = calendarPanel.value?.offsetHeight || 300;
   const viewportPadding = 8;
   const gap = 6;
   const spaceBelow = window.innerHeight - triggerRect.bottom - viewportPadding;
@@ -318,11 +314,11 @@ function selectDay(day) {
   display: block;
   width: 100%;
   height: 100%;
-  min-height: 2.75rem;
+  min-height: 2.4rem;
   border: 1px solid #d6d3d1;
-  border-radius: .65rem;
+  border-radius: .3rem;
   background: #fff;
-  padding: 0 2.4rem;
+  padding: 0 2rem;
   color: #1f2937;
   direction: ltr;
   text-align: center;
@@ -339,14 +335,15 @@ function selectDay(day) {
 }
 
 .jalali-picker__input:hover {
-  border-color: #86a99c;
-  background: #fffefa;
+  border-color: #8d99b3;
+  background: #fffdfa;
 }
 
 .jalali-picker__input:focus {
-  border-color: #0f6b53;
-  outline: 0;
-  box-shadow: 0 0 0 3px rgba(15, 107, 83, .12);
+  border-color: #435588;
+  outline: 2px solid #c9d1ea;
+  outline-offset: 1px;
+  box-shadow: none;
 }
 
 .jalali-picker__field.is-error .jalali-picker__input {
@@ -363,14 +360,14 @@ function selectDay(day) {
 }
 
 .jalali-picker__field-icon {
-  right: .75rem;
-  width: 1.15rem;
-  height: 1.15rem;
-  color: #0f6b53;
+  right: .6rem;
+  width: 1rem;
+  height: 1rem;
+  color: #435588;
 }
 
 .jalali-picker__field-chevron {
-  left: .75rem;
+  left: .6rem;
   width: .9rem;
   height: .9rem;
   color: #64748b;
@@ -378,11 +375,11 @@ function selectDay(day) {
 
 .jalali-picker__button {
   display: inline-flex;
-  min-height: 2.75rem;
+  min-height: 2.4rem;
   align-items: center;
   gap: .55rem;
   border: 1px solid #d6d3d1;
-  border-radius: .65rem;
+  border-radius: .3rem;
   background: #fff;
   padding: 0 .85rem;
   color: #1f2937;
@@ -392,15 +389,16 @@ function selectDay(day) {
 }
 
 .jalali-picker__button:hover {
-  border-color: #86a99c;
-  background: #fffefa;
+  border-color: #8d99b3;
+  background: #fffdfa;
 }
 
 .jalali-picker__button:focus-visible,
 .jalali-picker__button.is-open {
-  border-color: #0f6b53;
-  outline: 0;
-  box-shadow: 0 0 0 3px rgba(15, 107, 83, .12);
+  border-color: #435588;
+  outline: 2px solid #c9d1ea;
+  outline-offset: 1px;
+  box-shadow: none;
 }
 
 .jalali-picker__button.is-error {
@@ -410,7 +408,7 @@ function selectDay(day) {
 .jalali-picker__button-icon {
   width: 1.1rem;
   height: 1.1rem;
-  color: #0f6b53;
+  color: #435588;
 }
 
 .jalali-picker__button-chevron {
@@ -421,48 +419,12 @@ function selectDay(day) {
 
 .jalali-picker__panel {
   position: fixed;
-  width: min(19.5rem, calc(100vw - 1rem));
+  width: min(17rem, calc(100vw - 1rem));
   overflow-y: auto;
   border: 1px solid #d9d3c7;
-  border-radius: .85rem;
-  background: #fffdf8;
-  box-shadow: 0 22px 55px rgba(22, 51, 43, .24);
-}
-
-.jalali-picker__panel-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: .8rem 1rem;
-  border-bottom: 1px solid #e8e1d5;
-}
-
-.jalali-picker__panel-heading strong {
-  display: block;
-  color: #173f34;
-  font-size: .85rem;
-  font-weight: 900;
-}
-
-.jalali-picker__panel-heading span {
-  display: block;
-  margin-top: .12rem;
-  color: #789087;
-  font-size: .65rem;
-}
-
-.jalali-picker__close {
-  display: grid;
-  width: 1.9rem;
-  height: 1.9rem;
-  place-items: center;
-  border-radius: .45rem;
-  color: #64748b;
-  font-size: 1.25rem;
-}
-
-.jalali-picker__close:hover {
-  background: #f1eee7;
+  border-radius: .4rem;
+  background: #fffdfa;
+  box-shadow: 0 18px 42px #20284230;
 }
 
 .jalali-picker__month-bar {
@@ -470,12 +432,14 @@ function selectDay(day) {
   align-items: center;
   justify-content: space-between;
   gap: .5rem;
-  padding: .75rem 1rem .5rem;
+  padding: .45rem .6rem;
+  border-bottom: 1px solid #e6e5e0;
+  background: #f0f1f4;
 }
 
 .jalali-picker__month-label {
-  color: #173f34;
-  font-size: .95rem;
+  color: #252b3e;
+  font-size: .85rem;
   font-weight: 900;
 }
 
@@ -487,14 +451,14 @@ function selectDay(day) {
 
 .jalali-picker__nav {
   display: grid;
-  width: 2rem;
-  height: 2rem;
+  width: 1.85rem;
+  height: 1.85rem;
   place-items: center;
   border: 1px solid #e5e0d6;
-  border-radius: .5rem;
+  border-radius: .25rem;
   background: white;
-  color: #0f6b53;
-  font-size: 1.45rem;
+  color: #435588;
+  font-size: 1.25rem;
   line-height: 1;
 }
 
@@ -507,86 +471,86 @@ function selectDay(day) {
 .jalali-picker__days {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: .2rem;
-  padding: 0 .8rem;
+  gap: .1rem;
+  padding: 0 .45rem;
   text-align: center;
 }
 
 .jalali-picker__weekdays {
-  margin: .2rem 0 .35rem;
-  padding-top: .45rem;
-  border-top: 1px solid #e8e1d5;
+  margin: .25rem 0 .1rem;
+  padding-top: .15rem;
+  border-top: 0;
   color: #789087;
   font-size: .7rem;
   font-weight: 900;
 }
 
 .jalali-picker__weekdays span {
-  height: 1.55rem;
+  height: 1.2rem;
 }
 
 .jalali-picker__days {
-  padding-bottom: .8rem;
+  padding-bottom: .4rem;
 }
 
 .jalali-picker__days button {
   display: grid;
-  height: 2.25rem;
+  height: 1.9rem;
   place-items: center;
   border: 1px solid transparent;
-  border-radius: .55rem;
+  border-radius: .25rem;
   color: #334155;
   font-size: .82rem;
   font-weight: 700;
 }
 
 .jalali-picker__days button:hover {
-  background: #eaf5ef;
-  color: #0f6b53;
+  background: #e8ebf3;
+  color: #30416e;
 }
 
 .jalali-picker__days button.is-today {
-  border-color: #8eb7a8;
-  color: #0f6b53;
+  border-color: #a56d4c;
+  color: #875438;
 }
 
 .jalali-picker__days button.is-selected {
-  border-color: #0f6b53;
-  background: #0f6b53;
+  border-color: #435588;
+  background: #435588;
   color: white;
-  box-shadow: 0 4px 10px rgba(15, 107, 83, .2);
+  box-shadow: none;
 }
 
 .jalali-picker__footer {
   display: flex;
-  gap: .5rem;
-  padding: .7rem .8rem;
+  gap: .3rem;
+  padding: .4rem .5rem;
   border-top: 1px solid #e8e1d5;
-  background: #faf8f2;
+  background: #f7f6f2;
 }
 
 .jalali-picker__footer button {
-  min-height: 2.2rem;
-  border-radius: .5rem;
-  font-size: .75rem;
+  min-height: 1.9rem;
+  border-radius: .25rem;
+  font-size: .68rem;
   font-weight: 900;
 }
 
 .jalali-picker__quick {
   flex: 1;
-  background: #0f6b53;
+  background: #435588;
   color: white;
 }
 
 .jalali-picker__quick:hover {
-  background: #0b493b;
+  background: #30416e;
 }
 
 .jalali-picker__clear {
   flex: 1.3;
   border: 1px solid #d8d1c3;
   background: white;
-  color: #51655e;
+  color: #566178;
 }
 
 .jalali-picker__clear:hover {

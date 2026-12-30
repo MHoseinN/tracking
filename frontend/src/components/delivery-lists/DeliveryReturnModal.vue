@@ -1,7 +1,7 @@
 <template>
   <Teleport to="body">
     <div v-if="isOpen" class="return-overlay" @click.self="emit('close')">
-      <div class="return-workspace" dir="rtl">
+      <div class="return-workspace" dir="rtl" role="dialog" aria-modal="true" aria-label="ثبت مرجوعی لیست">
         <header class="return-header">
           <div class="flex flex-wrap items-center gap-2">
             <h2>ثبت مرجوعی لیست</h2>
@@ -30,7 +30,7 @@
 
             <section class="items-section">
               <div class="items-toolbar">
-                <div><h3>مدیریت اقلام لیست</h3><p>تحویل، برگشت قبلی، مرجوعی این نوبت و مانده هر محصول را یکجا مدیریت کنید.</p></div>
+                <h3>مدیریت اقلام لیست</h3>
                 <span class="items-count">{{ formatNumber(selectedItemCount) }} قلم انتخاب‌شده</span>
               </div>
 

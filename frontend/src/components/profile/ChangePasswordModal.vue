@@ -1,6 +1,6 @@
 <template>
   <AppModal :is-open="isOpen" title="تغییر رمز عبور"
-    description="برای امنیت حساب، ابتدا رمز فعلی را وارد کنید." :busy="saving" @close="close">
+    :busy="saving" @close="close">
     <form id="change-password-form" class="space-y-5" @submit.prevent="submit">
       <AppFormField for-id="current-password" label="رمز عبور فعلی" required>
         <template #default="{ controlId }">

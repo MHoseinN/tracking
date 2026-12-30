@@ -1,6 +1,5 @@
 <template>
-  <AppModal :is-open="isOpen" :title="isEdit ? 'ویرایش محصول' : 'افزودن محصول جدید'"
-    description="قیمت اجاره محصول بر اساس یک روز و به تومان ثبت می‌شود." size="md" :busy="saving" @close="$emit('close')">
+  <AppModal :is-open="isOpen" :title="isEdit ? 'ویرایش محصول' : 'افزودن محصول جدید'" size="md" :busy="saving" @close="$emit('close')">
     <form id="product-form" class="space-y-5" @submit.prevent="handleSubmit">
       <div class="grid gap-4 sm:grid-cols-2">
         <AppFormField for-id="product-name" label="نام محصول" :error="errors.form" required>

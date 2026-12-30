@@ -1575,6 +1575,7 @@ test('allocates customer payments to the oldest issued debt and keeps excess as 
   try {
     require('../src/db/migrations/023-customer-payments').up(db);
     require('../src/db/migrations/024-customer-invoice-allocations').up(db);
+    require('../src/db/migrations/028-customer-payment-balances').up(db);
     const lists = createDeliveryListDraftService(db);
     const invoices = createDeliveryInvoiceService(db);
     const accounts = require('../src/services/customerPaymentService').createCustomerPaymentService(db);
@@ -1603,8 +1604,11 @@ test('allocates customer payments to the oldest issued debt and keeps excess as 
       amount_toman: 250000, payment_method: 'CASH', paid_at: '2026-08-28T12:00:00+03:30'
     }, 1);
     assert.equal(account.payments[0].credit_toman, 50000);
+    assert.equal(account.payments[0].balance_after_toman, 0);
+    assert.equal(account.payments[0].credit_after_toman, 50000);
     const allocations = db.prepare('SELECT delivery_list_id, amount_toman FROM customer_payment_allocations ORDER BY id').all();
     assert.deepEqual(allocations.map(({ delivery_list_id, amount_toman }) => [delivery_list_id, amount_toman]), [[first, 100000], [second, 100000]]);
+    db.prepare('UPDATE delivery_lists SET archived_at = CURRENT_TIMESTAMP WHERE id = ?').run(first);
     accounts.voidPayment(1, account.payments[0].id, 1);
     assert.equal(db.prepare('SELECT COUNT(*) AS count FROM payments WHERE voided_at IS NOT NULL').get().count, 2);
     const oldAllocatedPayment = db.prepare('SELECT id FROM payments WHERE delivery_list_id = ? AND voided_at IS NOT NULL LIMIT 1').get(first);
@@ -1625,6 +1629,7 @@ test('allocates partial customer payments to legacy debt and restores its balanc
   try {
     require('../src/db/migrations/023-customer-payments').up(db);
     require('../src/db/migrations/024-customer-invoice-allocations').up(db);
+    require('../src/db/migrations/028-customer-payment-balances').up(db);
     const invoiceId = db.prepare(`INSERT INTO invoices
       (customer_id, date, price, invoice_type, status, settlement_status)
       VALUES (1, '2026-08-20', 100000, 'LEGACY', 'ISSUED', 'UNPAID')`).run().lastInsertRowid;
@@ -1633,11 +1638,13 @@ test('allocates partial customer payments to legacy debt and restores its balanc
       amount_toman: 40000, payment_method: 'CASH', paid_at: '2026-08-21T10:00:00+03:30'
     }, 1);
     assert.equal(first.payments[0].credit_toman, 0);
+    assert.equal(first.payments[0].balance_after_toman, 60000);
     assert.equal(db.prepare('SELECT settlement_status, is_settled FROM invoices WHERE id = ?').get(invoiceId).settlement_status, 'PARTIAL');
     const second = payments.record(1, {
       amount_toman: 80000, payment_method: 'CASH', paid_at: '2026-08-22T10:00:00+03:30'
     }, 1);
     assert.equal(second.payments[0].credit_toman, 20000);
+    assert.equal(second.payments[0].credit_after_toman, 20000);
     assert.equal(db.prepare('SELECT is_settled FROM invoices WHERE id = ?').get(invoiceId).is_settled, 1);
     payments.voidPayment(1, second.payments[0].id, 1);
     assert.equal(db.prepare('SELECT settlement_status, is_settled FROM invoices WHERE id = ?').get(invoiceId).settlement_status, 'PARTIAL');

@@ -1,6 +1,6 @@
 <template>
   <AppModal :is-open="isOpen" :title="`آمار عملکرد ${admin?.display_name || 'کارمند'}`"
-    description="تعداد لیست‌های تحویل‌داده‌شده و دریافت‌شده از مشتری" size="lg"
+    size="lg"
     dialog-class="admin-performance-dialog" body-class="admin-performance-dialog__body" @close="$emit('close')">
     <UserPerformancePanel v-if="isOpen && admin" :key="admin.id" :fetch-performance="fetchPerformance" />
     <template #footer><AppButton variant="secondary" @click="$emit('close')">بستن</AppButton></template>

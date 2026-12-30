@@ -33,6 +33,7 @@ import ProductCatalogList from './ProductCatalogList.vue';
 import ProductPriceVersionsModal from './ProductPriceVersionsModal.vue';
 import { useProductCatalogStore } from '../../stores/productCatalogStore';
 import { usePaginatedList } from '../../composables/usePaginatedList';
+import { restoreTableViewState, persistTableViewState } from '../../composables/useTableViewState';
 import { normalizeTextDigits } from '../../utils/numberSearch';
 
 const router = useRouter();
@@ -40,6 +41,8 @@ const toast = useToast();
 const catalogStore = useProductCatalogStore();
 const productSearch = ref('');
 const selectedCategoryId = ref(null);
+const tableViewFields = { productSearch, selectedCategoryId };
+restoreTableViewState('product-catalog', tableViewFields);
 const tableSectionRef = ref(null);
 const showPriceVersionsModal = ref(false);
 const categoryTree = computed(() => catalogStore.categoryTree || []);
@@ -69,6 +72,9 @@ const {
   resetSources: [productSearch, selectedCategoryId],
   scrollTarget: tableSectionRef
 });
+restoreTableViewState('product-catalog-page', { currentPage, pageSize });
+persistTableViewState('product-catalog', tableViewFields);
+persistTableViewState('product-catalog-page', { currentPage, pageSize });
 
 async function loadData() {
   try { await catalogStore.fetchCatalog(); }

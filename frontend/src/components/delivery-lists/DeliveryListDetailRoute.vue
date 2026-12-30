@@ -25,7 +25,7 @@
         :disabled="loadingProforma" @click="openProforma">
         {{ loadingProforma ? 'در حال آماده‌سازی...' : (list.proforma ? 'پیش‌فاکتور' : 'ساخت پیش‌فاکتور') }}
       </button>
-      <button type="button" class="detail-action detail-action--back" @click="router.push('/lists')">بازگشت</button>
+      <button type="button" class="detail-action detail-action--back" @click="goBack('/lists')">بازگشت</button>
     </AppRouteHeader>
 
     <AppContentState v-if="loading" loading message="در حال دریافت جزئیات لیست..." />
@@ -77,7 +77,7 @@
 
     </div>
 
-    <AppModal title="تاریخچه لیست" description="عملیات لیست، فاکتورها و پرداخت‌ها به ترتیب زمان" size="lg"
+    <AppModal title="تاریخچه لیست" size="lg"
       :is-open="showHistoryModal" @close="showHistoryModal = false">
       <div class="divide-y divide-slate-100">
         <article v-for="entry in historyEntries" :key="entry.id"
@@ -138,6 +138,7 @@
 import AppRouteHeader from '../ui/AppRouteHeader.vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { useReturnNavigation } from '../../composables/useReturnNavigation';
 import { useToast } from 'vue-toastification';
 import AppContentState from '../AppContentState.vue';
 import ConfirmModal from '../ConfirmModal.vue';
@@ -155,6 +156,7 @@ import { toPersianDate } from '../../utils/dateConverter';
 
 const route = useRoute();
 const router = useRouter();
+const goBack = useReturnNavigation();
 const toast = useToast();
 const listStore = useDeliveryListStore();
 const list = ref(null);

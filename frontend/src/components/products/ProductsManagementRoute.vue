@@ -1,7 +1,7 @@
 <template>
   <div>
     <AppRouteHeader>
-      <AppButton variant="secondary" block @click="router.push('/products')">بازگشت</AppButton>
+      <AppButton variant="secondary" block @click="goBack('/products')">بازگشت</AppButton>
       <AppButton variant="primary" block @click="openProductModal()">افزودن محصول</AppButton>
       <AppButton variant="info" block :disabled="!catalogStore.products.length" @click="showBulkEdit = true">ویرایش گروهی محصولات</AppButton>
       <AppButton variant="primary" block @click="openCategoryModal()">افزودن دسته‌بندی</AppButton>
@@ -53,6 +53,7 @@
 import AppRouteHeader from '../ui/AppRouteHeader.vue';
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
+import { useReturnNavigation } from '../../composables/useReturnNavigation';
 import { useToast } from 'vue-toastification';
 import ConfirmModal from '../ConfirmModal.vue';
 import AppButton from '../ui/AppButton.vue';
@@ -64,16 +65,20 @@ import ProductCatalogList from './ProductCatalogList.vue';
 import ProductCatalogSidebar from './ProductCatalogSidebar.vue';
 import { useProductCatalogStore } from '../../stores/productCatalogStore';
 import { usePaginatedList } from '../../composables/usePaginatedList';
+import { restoreTableViewState, persistTableViewState } from '../../composables/useTableViewState';
 import { useUndoAction } from '../../composables/useUndoAction';
 import { useProductCatalogActions } from '../../composables/useProductCatalogActions';
 import { normalizeTextDigits } from '../../utils/numberSearch';
 
 const toast = useToast();
 const router = useRouter();
+const goBack = useReturnNavigation();
 const catalogStore = useProductCatalogStore();
 
 const productSearch = ref('');
 const selectedCategoryId = ref(null);
+const tableViewFields = { productSearch, selectedCategoryId };
+restoreTableViewState('product-management', tableViewFields);
 const tableSectionRef = ref(null);
 const showBulkEdit = ref(false);
 const savingBulkEdit = ref(false);
@@ -131,6 +136,9 @@ const {
   resetSources: [productSearch, selectedCategoryId],
   scrollTarget: tableSectionRef
 });
+restoreTableViewState('product-management-page', { currentPage, pageSize });
+persistTableViewState('product-management', tableViewFields);
+persistTableViewState('product-management-page', { currentPage, pageSize });
 
 const { undoState, clearUndo, showUndo, handleUndo } = useUndoAction({
   onError: (error) => toast.error(error.message || 'بازگردانی با خطا مواجه شد')

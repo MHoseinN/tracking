@@ -2,7 +2,6 @@
   <AppModal
     :is-open="isOpen"
     :title="admin ? 'ویرایش ادمین' : 'افزودن ادمین'"
-    description="تمام ادمین‌ها دسترسی عملیاتی یکسان دارند."
     size="md"
     :busy="saving"
     @close="$emit('close')"

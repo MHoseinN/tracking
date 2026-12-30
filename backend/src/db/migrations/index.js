@@ -25,6 +25,7 @@ const customerInvoiceAllocationsMigration = require('./024-customer-invoice-allo
 const settlementEventsMigration = require('./025-settlement-events');
 const itemDeliveredAtMigration = require('./026-item-delivered-at');
 const repeatDeliveryItemsMigration = require('./027-repeat-delivery-items');
+const customerPaymentBalancesMigration = require('./028-customer-payment-balances');
 
 const migrations = [
   deliveryWorkflowMigration,
@@ -53,7 +54,8 @@ const migrations = [
   customerInvoiceAllocationsMigration,
   settlementEventsMigration,
   itemDeliveredAtMigration,
-  repeatDeliveryItemsMigration
+  repeatDeliveryItemsMigration,
+  customerPaymentBalancesMigration
 ];
 
 function ensureMigrationTable(db) {

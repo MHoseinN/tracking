@@ -1,9 +1,9 @@
 <template>
   <div class="ops-page space-y-5" dir="rtl">
-    <AppRouteHeader />
+
     <section class="ops-panel">
       <header class="ops-hero"><span class="ops-eyebrow">مدیریت / ردیابی عملیات</span>
-        <h2 class="ops-title">تاریخچه عملیات</h2><p class="ops-description">ثبت، ویرایش، حذف و ابطال عملیات کاربران</p></header>
+        <h1 class="ops-title">تاریخچه عملیات</h1></header>
       <nav class="activity-tabs" aria-label="نمای تاریخچه">
         <button v-for="tab in tabs" :key="tab.value" type="button" :class="{ active: scope === tab.value }" @click="scope = tab.value; changeFilter()">{{ tab.label }}</button>
       </nav>
@@ -61,11 +61,12 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue';
 import api from '../../utils/api';
-import AppRouteHeader from '../ui/AppRouteHeader.vue';
+
 import ConfirmModal from '../ConfirmModal.vue';
 import JalaliDatePicker from '../JalaliDatePicker.vue';
 import { getCurrentPersianDate, toGregorianDate } from '../../utils/dateConverter';
 import { getApiErrorMessage } from '../../utils/apiError';
+import { restoreTableViewState, persistTableViewState } from '../../composables/useTableViewState';
 
 const rows = ref([]);
 const error = ref('');
@@ -84,6 +85,9 @@ const toDay = ref('');
 const actorId = ref('');
 const entityType = ref('');
 const search = ref('');
+const tableViewFields = { scope, day, fromDay, toDay, actorId, entityType, search, page };
+restoreTableViewState('activity', tableViewFields);
+persistTableViewState('activity', tableViewFields);
 const users = ref([]);
 const summary = ref({});
 const shiftRows = ref([]);

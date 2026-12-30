@@ -19,8 +19,9 @@
 
         <div class="top-nav__services" @pointerenter="onServicesPointerEnter"
           @pointerleave="onServicesPointerLeave" @focusout="onServicesFocusOut">
-          <button type="button" class="top-nav__menu-trigger" :aria-expanded="menuOpen"
-            aria-controls="top-nav-menu" aria-haspopup="menu" @click="menuOpen = true">
+          <button type="button" class="top-nav__menu-trigger"
+            :class="{ 'top-nav__menu-trigger--active': isServicesActive }" :aria-expanded="menuOpen"
+            aria-controls="top-nav-menu" aria-haspopup="menu" @click="menuOpen = !menuOpen">
             <span>خدمات</span>
             <svg class="top-nav__menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
               stroke-width="2" stroke-linecap="round" aria-hidden="true">
@@ -98,6 +99,8 @@ const additionalNavigation = computed(() => [
   { label: 'ادمین‌ها', to: '/admins', roles: ['MANAGER'] },
   { label: 'تنظیمات', to: '/settings', roles: ['MANAGER'] }
 ].filter((item) => !item.roles || item.roles.includes(authStore.user?.role)));
+const isServicesActive = computed(() => additionalNavigation.value.some((item) =>
+  route.path === item.to || route.path.startsWith(item.to + '/')));
 
 const displayName = computed(() => authStore.user?.display_name
   || [authStore.user?.first_name, authStore.user?.last_name].filter(Boolean).join(' ')

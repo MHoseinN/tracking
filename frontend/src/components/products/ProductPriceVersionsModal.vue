@@ -1,6 +1,5 @@
 <template>
   <AppModal :is-open="isOpen" title="نسخه‌های قیمت تجهیزات"
-    description="هر نسخه، تصویر کامل قیمت محصولات را همراه با قیمت قبلی و قیمت جدید نگه می‌دارد."
     size="xl" :busy="loading" body-class="max-h-[72vh] overflow-y-auto" @close="$emit('close')">
     <div class="space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
@@ -51,7 +50,6 @@
   </AppModal>
 
   <AppModal :is-open="showCreate" title="ساخت نسخه جدید قیمت"
-    description="قیمت جدید محصولات را وارد کنید؛ محصولات بدون تغییر نیز داخل نسخه ذخیره می‌شوند."
     size="xl" :busy="saving" :z-index="170" body-class="max-h-[74vh] overflow-y-auto" @close="closeCreate">
     <form id="price-version-form" class="space-y-4" @submit.prevent="saveVersion">
       <div class="grid gap-4 md:grid-cols-2">

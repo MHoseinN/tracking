@@ -1,7 +1,7 @@
 <template>
   <div class="global-search-trigger">
     <input v-model.trim="query" type="search" aria-label="جست‌وجوی سراسری"
-      placeholder="تو فقط جوووون بخواه" title="میانبر: Ctrl + K"
+      placeholder="جست‌وجو در سیستم" title="میانبر: Ctrl + K"
       @focus="openSearch" @click="openSearch" />
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
       <circle cx="10.8" cy="10.8" r="6.8" stroke-width="2" />
@@ -13,7 +13,7 @@
     <div v-if="showResults" class="global-search-backdrop" @mousedown.self="closeResults">
       <section ref="searchRoot" class="global-search-dialog" role="dialog" aria-modal="true" aria-label="جستجوی سراسری">
         <div class="global-search-input-wrap">
-          <svg class="h-5 w-5 shrink-0 text-emerald-800" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg class="h-5 w-5 shrink-0 text-indigo-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
               d="M21 21l-4.35-4.35M10.5 18a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15z" />
           </svg>
@@ -30,14 +30,14 @@
           </div>
           <div v-else class="max-h-[60vh] overflow-y-auto p-3">
             <div v-for="section in sections" :key="section.title" class="mb-3 last:mb-0">
-              <p class="mb-2 px-2 text-xs font-bold text-emerald-800/70">{{ section.title }}</p>
+              <p class="mb-2 px-2 text-xs font-bold text-indigo-700">{{ section.title }}</p>
               <button v-for="item in section.items" :key="item.key" type="button" class="global-search-result"
                 @click="selectItem(item)">
                 <div class="min-w-0">
                   <p class="truncate text-sm font-semibold text-slate-800">{{ item.label }}</p>
                   <p v-if="item.meta" class="mt-1 truncate text-xs text-slate-500">{{ item.meta }}</p>
                 </div>
-                <span class="app-badge bg-emerald-50 text-emerald-800">{{ item.badge }}</span>
+                <span class="app-badge bg-indigo-50 text-indigo-800">{{ item.badge }}</span>
               </button>
             </div>
           </div>

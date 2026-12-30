@@ -1,16 +1,17 @@
 <template>
   <div class="ops-page space-y-5" dir="rtl">
-    <AppRouteHeader />
+
     <section class="ops-panel">
       <header class="ops-hero"><span class="ops-eyebrow">گزارش / انبار</span>
-        <h2 class="ops-title">عملکرد محصولات</h2>
-        <p class="ops-description">آفیش نهایی هر قلم برابر تعداد برگشتی × روزهای محاسبه‌شده است. ارزش اجاره از آفیش × قیمت روزانه محصول محاسبه می‌شود.</p>
+        <h1 class="ops-title">عملکرد محصولات</h1>
+
       </header>
       <div class="ops-toolbar">
         <label class="app-filter-field"><span class="app-filter-label">از تاریخ تحویل</span><JalaliDatePicker v-model="from" input-class="app-filter-control" /></label>
         <label class="app-filter-field"><span class="app-filter-label">تا تاریخ تحویل</span><JalaliDatePicker v-model="to" input-class="app-filter-control" /></label>
         <label class="app-filter-field"><span class="app-filter-label">مرتب‌سازی</span><select v-model="sortBy" class="app-filter-control"><option value="afish_desc">بیشترین آفیش</option><option value="afish_asc">کمترین آفیش</option><option value="quantity_desc">بیشترین تعداد تحویل</option><option value="quantity_asc">کمترین تعداد تحویل</option><option value="revenue_desc">بیشترین درآمد</option><option value="revenue_asc">کمترین درآمد</option></select></label>
       </div>
+      <p class="report-method-note">آفیش نهایی هر قلم برابر تعداد برگشتی × روزهای محاسبه‌شده است. ارزش اجاره از آفیش × قیمت روزانه محصول محاسبه می‌شود.</p>
       <div class="ops-content">
         <p v-if="error" class="mb-4 text-rose-700" role="alert">{{ error }}</p>
         <div class="ops-metrics">
@@ -35,17 +36,21 @@
 
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue';
-import AppRouteHeader from '../ui/AppRouteHeader.vue';
+
 import JalaliDatePicker from '../JalaliDatePicker.vue';
 import { getCurrentPersianDate } from '../../utils/dateConverter';
 import { reportService } from '../../modules/reports/api/report.service';
 import { getApiErrorMessage } from '../../utils/apiError';
+import { restoreTableViewState, persistTableViewState } from '../../composables/useTableViewState';
 
 const today = getCurrentPersianDate();
 const from = ref(`${today.year}/${String(today.month).padStart(2, '0')}/01`);
 const to = ref(`${today.year}/${String(today.month).padStart(2, '0')}/${String(today.day).padStart(2, '0')}`);
 const rows = ref([]);
 const sortBy = ref('afish_desc');
+const tableViewFields = { from, to, sortBy };
+restoreTableViewState('product-report', tableViewFields);
+persistTableViewState('product-report', tableViewFields);
 const totalQuantity = computed(() => rows.value.reduce((sum, row) => sum + Number(row.delivered_quantity || 0), 0));
 const totalAfish = computed(() => rows.value.reduce((sum, row) => sum + Number(row.afish_count || 0), 0));
 const totalRevenue = computed(() => rows.value.reduce((sum, row) => sum + Number(row.revenue_toman || 0), 0));

@@ -1,6 +1,5 @@
-﻿<template>
-  <AppModal :is-open="isOpen" :title="isEditMode ? 'ویرایش فاکتور' : 'ثبت فاکتور'"
-    description="مشخصات مشتری، تاریخ و مبلغ را بررسی و ثبت کنید." size="md" :busy="saving"
+<template>
+  <AppModal :is-open="isOpen" :title="isEditMode ? 'ویرایش فاکتور' : 'ثبت فاکتور'" size="md" :busy="saving"
     dialog-class="legacy-invoice-dialog" @close="$emit('close')">
         <form @submit.prevent="handleSubmit" class="space-y-4">
           <!-- Customer dropdown -->

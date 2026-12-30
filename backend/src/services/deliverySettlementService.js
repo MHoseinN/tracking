@@ -12,14 +12,14 @@ function nullableId(value) {
   return id;
 }
 
-function getFinancialState(db, listId) {
+function getFinancialState(db, listId, { includeArchived = false } = {}) {
   const list = db.prepare(`
     SELECT id, list_number, customer_name_snapshot, status, invoice_status,
            settlement_status, delivered_at, expected_return_at,
            billing_cutoff_minutes_snapshot, night_before
     FROM delivery_lists
-    WHERE id = ? AND archived_at IS NULL
-  `).get(listId);
+    WHERE id = ? AND (? = 1 OR archived_at IS NULL)
+  `).get(listId, includeArchived ? 1 : 0);
   if (!list) throw new DeliveryListDraftError('لیست پیدا نشد', 404);
   if (list.status === 'DRAFT') {
     throw new DeliveryListDraftError('برای پیش‌نویس امکان ثبت پرداخت وجود ندارد', 409);
@@ -58,8 +58,8 @@ function getFinancialState(db, listId) {
   };
 }
 
-function recalculateSettlementStatus(db, listId) {
-  const state = getFinancialState(db, listId);
+function recalculateSettlementStatus(db, listId, options) {
+  const state = getFinancialState(db, listId, options);
   const unfinished = db.prepare(`SELECT
     COALESCE((SELECT SUM(dli.delivered_quantity - COALESCE((SELECT SUM(rei.healthy_quantity + rei.damaged_quantity)
       FROM return_event_items rei WHERE rei.delivery_list_item_id = dli.id AND rei.deleted_at IS NULL), 0))

@@ -1,13 +1,12 @@
 <template>
   <Teleport to="body">
     <div v-if="isOpen" class="fixed inset-0 z-[150] flex items-center justify-center bg-slate-950/65 p-3 backdrop-blur-sm sm:p-6" @click.self="emit('close')">
-      <div class="ops-dialog flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden rounded-[28px] border border-white/70 bg-[#f7faf9] shadow-[0_32px_90px_-22px_rgba(13,50,45,0.6)]">
+      <div class="ops-dialog ops-dialog--settlement flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden rounded-[28px] border border-white/70 bg-[#f7faf9] shadow-[0_32px_90px_-22px_rgba(13,50,45,0.6)]" role="dialog" aria-modal="true" aria-label="پرداخت و تسویه">
         <header class="relative flex items-center justify-between overflow-hidden bg-gradient-to-l from-[#0b6358] via-[#14786a] to-[#214b5b] px-5 py-5 text-white sm:px-7">
           <div class="absolute -left-8 -top-20 h-48 w-48 rounded-full border border-white/15"></div>
           <div class="relative flex items-center gap-4">
             <span class="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/15 text-2xl shadow-inner">◈</span>
             <div>
-              <p class="text-[11px] font-bold tracking-widest text-emerald-100">مدیریت مالی لیست</p>
               <h2 class="mt-1 text-xl font-black">پرداخت و تسویه</h2>
               <p class="mt-1 text-xs text-white/85">لیست {{ summary?.list?.list_number }} · {{ summary?.list?.customer_name_snapshot }}<span v-if="selectedInvoice"> · فاکتور {{ selectedInvoice.invoice_number }}</span></p>
             </div>

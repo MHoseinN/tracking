@@ -141,10 +141,10 @@ onBeforeUnmount(() => {
 });
 
 const primaryRingStyle = computed(() => ({
-  background: `conic-gradient(#75edc4 0 ${animatedPrimaryPercent.value}%, rgba(255,255,255,.18) ${animatedPrimaryPercent.value}% 100%)`
+  background: `conic-gradient(#52679c 0 ${animatedPrimaryPercent.value}%, #e1e5ef ${animatedPrimaryPercent.value}% 100%)`
 }));
 const ringStyle = computed(() => ({
-  background: `conic-gradient(#ef4d5e 0 ${animatedDangerPercent.value}%, #f5dfe1 ${animatedDangerPercent.value}% 100%)`
+  background: `conic-gradient(#b87961 0 ${animatedDangerPercent.value}%, #efdfd8 ${animatedDangerPercent.value}% 100%)`
 }));
 </script>
 

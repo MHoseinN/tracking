@@ -1,6 +1,5 @@
 <template>
   <AppModal :is-open="isOpen" title="ویرایش گروهی محصولات" size="xl" :busy="saving"
-    description="نام، تگ، دسته‌بندی و قیمت چند محصول را تغییر دهید و همه را با یک دکمه ذخیره کنید."
     body-class="max-h-[74vh] overflow-y-auto" @close="close">
     <div class="space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-3">

@@ -107,6 +107,7 @@ import AppTablePanel from '../ui/AppTablePanel.vue';
 import { useInvoiceStore } from '../../stores/invoiceStore';
 import { getAccountStatusTone } from '../../utils/statusStyles';
 import { usePaginatedList } from '../../composables/usePaginatedList';
+import { restoreTableViewState, persistTableViewState } from '../../composables/useTableViewState';
 import { useUndoAction } from '../../composables/useUndoAction';
 import { useUserManagementActions } from '../../composables/useUserManagementActions';
 
@@ -120,6 +121,8 @@ const searchQuery = ref('');
 const statusFilter = ref('all');
 const financialFilter = ref('all');
 const phoneFilter = ref('all');
+const tableViewFields = { searchQuery, statusFilter, financialFilter, phoneFilter };
+restoreTableViewState('customers', tableViewFields);
 const defaultSorts = { list_count: 'desc', total_invoices_amount: 'desc' };
 const defaultSortPriority = ['total_invoices_amount', 'list_count'];
 const sortStorageKey = 'customers-table-sorts-v1';
@@ -173,6 +176,9 @@ const { currentPage, pageSize, pageSizeOptions: pageSizeSelectOptions, totalRows
   initialPageSize: 15, pageSizeOptions: [10, 15, 20, 50, 100],
   resetSources: [searchQuery, statusFilter, financialFilter, phoneFilter], scrollTarget: tableSectionRef
 });
+restoreTableViewState('customers-page', { currentPage, pageSize });
+persistTableViewState('customers', tableViewFields);
+persistTableViewState('customers-page', { currentPage, pageSize });
 const { undoState, clearUndo, showUndo, handleUndo } = useUndoAction({ onError: (error) => toast.error(error.message || 'بازگردانی با خطا مواجه شد') });
 const { statusSavingId, showForm, selectedCustomer, showDeleteConfirm, deletingCustomer, deleteConfirmMessage,
   openAddModal, openEditModal, closeModal, openDeleteModal, closeDeleteModal, handleCustomerSaved,

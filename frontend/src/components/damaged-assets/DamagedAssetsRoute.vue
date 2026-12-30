@@ -162,6 +162,7 @@ import ConfirmModal from '../ConfirmModal.vue';
 import JalaliDatePicker from '../JalaliDatePicker.vue';
 import SearchableLookupInput from '../SearchableLookupInput.vue';
 import { usePaginatedList } from '../../composables/usePaginatedList';
+import { restoreTableViewState, persistTableViewState } from '../../composables/useTableViewState';
 import { toGregorianDate, toPersianDate } from '../../utils/dateConverter';
 import { getApiErrorMessage } from '../../utils/apiError';
 import { normalizeNumericSearch } from '../../utils/numberSearch';
@@ -179,6 +180,8 @@ const loading = ref(false), busy = ref(false), formError = ref(''), createOpen =
 const selectedAsset = ref(null), actionAsset = ref(null), actionKind = ref(''), tableRef = ref(null);
 const assetToDelete = ref(null);
 const search = ref(''), statusFilter = ref('all'), sourceFilter = ref('all'), repairerFilter = ref('all'), sortOrder = ref('newest');
+const tableViewFields = { search, statusFilter, sourceFilter, repairerFilter, sortOrder };
+restoreTableViewState('damaged-assets', tableViewFields);
 const form = reactive({ case_type: '', incident_at: '', product_id: '', customer_id: '', related_invoice_id: '', asset_number: '', issue_description: '' });
 const productQuery = ref(''), customerQuery = ref('');
 const actionForm = reactive({});
@@ -211,6 +214,9 @@ const filteredAssets = computed(() => {
 const { currentPage, pageSize, pageSizeOptions, totalRows, totalPages, rowStartIndex, paginatedItems: paginatedAssets,
   visiblePageNumbers, goToPage } = usePaginatedList(filteredAssets, { initialPageSize: 15,
   pageSizeOptions: [10, 15, 20, 50, 100], resetSources: [search, statusFilter, sourceFilter, repairerFilter, sortOrder], scrollTarget: tableRef });
+restoreTableViewState('damaged-assets-page', { currentPage, pageSize });
+persistTableViewState('damaged-assets', tableViewFields);
+persistTableViewState('damaged-assets-page', { currentPage, pageSize });
 const canDecide = (asset) => ['NEEDS_FOLLOW_UP', 'RETURNED'].includes(asset.status);
 function clearFilters() { search.value = ''; statusFilter.value = 'all'; sourceFilter.value = 'all'; repairerFilter.value = 'all'; sortOrder.value = 'newest'; }
 async function refresh() {

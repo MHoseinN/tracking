@@ -74,7 +74,7 @@
       </section>
       <section class="ops-panel" aria-label="گزارش پایان شیفت">
         <header class="ops-hero"><span class="ops-eyebrow">پروفایل / فعالیت من</span><h2 class="ops-title">گزارش پایان شیفت</h2>
-          <p class="ops-description">تحویل‌ها و دریافت‌های خود را برای هر روز مرور کنید.</p></header>
+          </header>
         <div class="ops-toolbar">
           <label class="app-filter-field"><span class="app-filter-label">تاریخ</span>
             <JalaliDatePicker v-model="shiftDay" input-class="app-filter-control" /></label>

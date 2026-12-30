@@ -2,13 +2,12 @@
   <Teleport to="body">
     <div v-if="isOpen" class="fixed inset-0 z-[160] flex items-center justify-center bg-slate-950/65 p-3 backdrop-blur-sm sm:p-6"
       @click.self="!saving && emit('close')">
-      <div class="ops-dialog flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden rounded-[28px] border border-white/70 bg-[#f6f9fc] shadow-[0_32px_90px_-22px_rgba(13,36,64,0.65)]">
+      <div class="ops-dialog ops-dialog--send flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden rounded-[28px] border border-white/70 bg-[#f6f9fc] shadow-[0_32px_90px_-22px_rgba(13,36,64,0.65)]" role="dialog" aria-modal="true" aria-label="ارسال فاکتور">
         <header class="relative flex shrink-0 flex-wrap items-center justify-between gap-4 overflow-hidden bg-gradient-to-l from-[#164f72] via-[#1b7290] to-[#21415f] px-5 py-5 text-white sm:px-7">
           <div class="absolute -left-8 -top-20 h-48 w-48 rounded-full border border-white/15"></div>
           <div class="relative flex items-center gap-4">
             <span class="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/15 text-2xl shadow-inner">✉</span>
             <div>
-              <p class="text-[11px] font-bold tracking-widest text-sky-100">ثبت و پیگیری ارسال</p>
               <h3 class="mt-1 text-xl font-black">ارسال فاکتور به مشتری</h3>
               <p class="mt-1 text-xs text-sky-50/90">شماره فاکتور {{ invoice?.invoice_number || '—' }}</p>
             </div>
@@ -26,7 +25,7 @@
 
           <form class="rounded-3xl border border-sky-100 bg-white p-5 shadow-sm sm:p-6" @submit.prevent="submit">
             <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
-              <div><h4 class="text-base font-black text-[#183f5c]">ثبت ارسال به مشتری</h4><p class="mt-1 text-xs text-slate-500">روش ارسال و زمان تحویل فاکتور را ثبت کنید.</p></div>
+              <h4 class="text-base font-black text-[#183f5c]">ثبت ارسال به مشتری</h4>
               <span class="rounded-full bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-800">فاکتور {{ invoice?.invoice_number || '—' }}</span>
             </div>
             <div class="grid gap-4 md:grid-cols-3">
@@ -51,7 +50,7 @@
           </form>
 
           <section class="overflow-hidden rounded-3xl border border-sky-100 bg-white shadow-sm">
-            <div class="border-b border-slate-100 px-5 py-4"><h4 class="text-base font-black text-[#183f5c]">تاریخچه ارسال</h4><p class="mt-1 text-xs text-slate-500">همه ثبت‌های ارسال این فاکتور</p></div>
+            <div class="border-b border-slate-100 px-5 py-4"><h4 class="text-base font-black text-[#183f5c]">تاریخچه ارسال</h4></div>
             <div class="overflow-x-auto p-4">
               <table class="w-full min-w-[620px] border-separate border-spacing-0 overflow-hidden rounded-xl text-sm">
                 <thead class="bg-sky-50">
